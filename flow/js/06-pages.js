@@ -255,21 +255,23 @@ ${(() => {
   const convRef = conv ? (conv.reference || ('SF-2026-0' + (conv.id + 46))) : '—';
   const convStatus = signed ? (report ? 'Déposé' : (ended ? 'À déposer' : 'Stage en cours')) : 'En attente signatures';
   const rapportRowStatus = report ? 'active' : (ended && signed ? 'pending' : 'missing');
-  const rapportSize = report ? (Math.round((report.content || '').length / 1024 * 10) / 10 + ' Ko') : '—';
+  const rapportSize = report ? (report.hasFile ? (report.fileName || 'PDF joint') : (Math.round((report.content || '').length / 1024 * 10) / 10 + ' Ko')) : '—';
   const progressSigned = signed ? 100 : 0;
   const progressStage = signed ? (ended ? 100 : 50) : 0;
   const progressReport = report ? 100 : 0;
   const progressAttestation = attestation ? 100 : 0;
 
+  const canRapport = conv && typeof canSubmitStageReport === 'function' && canSubmitStageReport(conv);
   let rapportAction = '';
   if (report) {
-    rapportAction = `<button class="btn btn-ghost btn-sm" onclick="openRapportViewByConv(${conv.id})">👁 Lire</button>`;
-  } else if (ended && signed && conv) {
-    rapportAction = `<button class="btn btn-cyan btn-sm" onclick="openSubmitRapportModal(${conv.id})">📤 Déposer</button>`;
-  } else if (signed && finDate) {
-    rapportAction = `<span class="text-xs text-muted">Dès le ${formatStageDate(finDate)}</span>`;
+    rapportAction = `<button class="btn btn-ghost btn-sm" onclick="openRapportViewByConv(${conv.id})">👁 Lire</button>`
+      + (report.hasFile ? `<button class="btn btn-ghost btn-sm" onclick="downloadStudentStageReportFile({id:${conv.id}})">⬇ PDF</button>` : '');
+  } else if (canRapport) {
+    rapportAction = `<button class="btn btn-cyan btn-sm" onclick="document.getElementById('dossier-rapport-espace')?.scrollIntoView({behavior:'smooth'})">📝 Rédiger</button>`;
+  } else if (signed && finDate && !ended) {
+    rapportAction = `<span class="text-xs text-muted">Convention signée — dépôt ouvert</span>`;
   } else {
-    rapportAction = `<span class="text-xs text-muted">Non disponible</span>`;
+    rapportAction = `<span class="text-xs text-muted">Convention non signée</span>`;
   }
 
   let attestationAction = '';
@@ -307,12 +309,19 @@ ${(() => {
     ${progressRow('Rapport déposé', progressReport)}
     ${progressRow('Attestation envoyée', progressAttestation)}
     ${conv ? `<div class="text-xs text-muted mt12">Convention <strong>${convRef}</strong> · ${convStatus}${finDate ? '<br>Fin de stage : ' + formatStageDate(finDate) : ''}</div>` : ''}
-    ${ended && signed && !report ? `<button class="btn btn-cyan w-full mt16" onclick="openSubmitRapportModal(${conv.id})">📤 Déposer mon rapport de stage</button>` : ''}
+    ${canRapport ? `<p class="text-xs text-muted mt12">Complétez le rapport ci-dessous pour le transmettre à <strong>${conv.company}</strong>.</p>` : ''}
     ${ended && signed && !attestation ? `<button class="btn btn-ghost w-full mt8" onclick="openSubmitAttestationModal(${conv.id})">📋 Compléter mon attestation de stage</button>` : ''}
     ${report ? `<div class="card mt16" style="padding:12px;background:var(--bg2);border-left:3px solid var(--success)"><p class="text-sm" style="margin:0">✅ Rapport transmis à <strong>${report.entrepriseNom || conv.company}</strong> le ${formatStageDate(report.submittedAt)}</p></div>` : ''}
     ${attestation ? `<div class="card mt8" style="padding:12px;background:var(--bg2);border-left:3px solid var(--cyan)"><p class="text-sm" style="margin:0">✅ Attestation envoyée à <strong>${attestation.entrepriseNom || conv.company}</strong> le ${formatStageDate(attestation.submittedAt)} · <button class="btn btn-ghost btn-sm" style="margin-left:4px" onclick="downloadAttestationPdfByConv(${conv.id})">Télécharger PDF</button></p></div>` : ''}
   </div>
-</div>`;
+</div>
+${canRapport ? `
+<div class="card mt16" id="dossier-rapport-espace" style="border:1px solid rgba(0,194,255,0.35);box-shadow:0 8px 24px rgba(11,30,61,0.06)">
+  <div class="card-title">📝 Rapport de stage — espace de dépôt</div>
+  <p class="text-sm text-muted mb16">Rédigez votre synthèse et/ou joignez le PDF final. Une fois envoyé, le rapport est visible par l'entreprise <strong>${conv.company}</strong> dans son espace StageFlow.</p>
+  ${typeof stageReportFormHtml === 'function' ? stageReportFormHtml(conv, u, 'dossierRapport_') : ''}
+  <button type="button" class="btn btn-cyan w-full mt12" onclick="submitStageReportFromDossier()">📤 Envoyer à l'entreprise</button>
+</div>` : ''}`;
 })()}`,
 
 'profil':`

@@ -1503,6 +1503,13 @@ function estimateConventionArchiveSize(conv) {
   }
 }
 
+function canSubmitStageReport(conv) {
+  if (!conv || !conv.id) return false;
+  if (!conv.signed_entreprise || !conv.signed_univ) return false;
+  if (getStudentStageReport(conv)) return false;
+  return true;
+}
+
 function isStagePeriodEnded(conv) {
   if (!conv) return false;
   if (!conv.signed_entreprise || !conv.signed_univ) return false;
@@ -1527,17 +1534,66 @@ function getStudentStageReport(conv) {
   return state.stageReports && state.stageReports[conv.id] ? state.stageReports[conv.id] : null;
 }
 
+function stageReportFormHtml(conv, u, prefix) {
+  const id = function(name) { return prefix + name; };
+  const ref = conv.reference || ('SF-2026-0' + (conv.id + 46));
+  const titleDefault = (u.theme || 'Rapport de stage PFE').replace(/"/g, '&quot;');
+  return `
+    <p class="text-sm text-muted mb12">Convention <strong>${ref}</strong> · Entreprise <strong>${conv.company}</strong></p>
+    <div class="form-group"><label class="form-label">Titre du rapport *</label><input id="${id('Title')}" class="form-input" value="${titleDefault}"></div>
+    <div class="form-group"><label class="form-label">Résumé (optionnel)</label><input id="${id('Summary')}" class="form-input" placeholder="Synthèse en une phrase"></div>
+    <div class="form-group"><label class="form-label">Synthèse / contenu</label><textarea id="${id('Content')}" class="form-textarea" rows="6" placeholder="Introduction, missions, compétences acquises, conclusion… (100 caractères min. si pas de PDF)"></textarea></div>
+    <div class="form-group">
+      <label class="form-label">Fichier PDF du rapport</label>
+      <input id="${id('File')}" type="file" class="form-input" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp">
+      <p class="text-xs text-muted" style="margin-top:6px">PDF recommandé · max 4 Mo — visible par l'entreprise d'accueil</p>
+    </div>
+    <input type="hidden" id="${id('ConvId')}" value="${conv.id}">`;
+}
+
+function readStageReportForm(prefix) {
+  const title = (document.getElementById(prefix + 'Title')?.value || '').trim();
+  const summary = (document.getElementById(prefix + 'Summary')?.value || '').trim();
+  const content = (document.getElementById(prefix + 'Content')?.value || '').trim();
+  const convId = parseInt(document.getElementById(prefix + 'ConvId')?.value, 10);
+  const fileInput = document.getElementById(prefix + 'File');
+  const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+  return { title, summary, content, convId, file };
+}
+
+async function buildStageReportPayload(form) {
+  if (!form.title) return { error: 'Titre du rapport obligatoire' };
+  let fileDataBase64 = null;
+  let fileMime = null;
+  let fileName = null;
+  if (form.file) {
+    if (form.file.size > 4 * 1024 * 1024) return { error: 'Fichier trop volumineux (max 4 Mo)' };
+    fileName = form.file.name;
+    fileMime = form.file.type || 'application/pdf';
+    fileDataBase64 = await readFileAsBase64(form.file);
+  }
+  if (!fileDataBase64 && form.content.length < 100) {
+    return { error: 'Rédigez au moins 100 caractères ou joignez un PDF' };
+  }
+  return {
+    payload: {
+      title: form.title,
+      summary: form.summary,
+      content: form.content,
+      fileName,
+      fileDataBase64,
+      fileMime,
+    },
+    convId: form.convId,
+  };
+}
+
 function openSubmitRapportModal(convId) {
   const conv = conventions.find(c => c.id === convId);
   const u = etu();
   if (!conv || !u) { showToast('⚠️ Convention introuvable'); return; }
-  if (!isStagePeriodEnded(conv)) {
-    const fin = conv.dateFin || conv.date_fin;
-    showToast(fin ? `⏳ Dépôt possible à partir du ${formatStageDate(fin)}` : '⏳ Le stage n\'est pas encore terminé');
-    return;
-  }
-  if (getStudentStageReport(conv)) {
-    showToast('ℹ️ Rapport déjà déposé pour ce stage');
+  if (!canSubmitStageReport(conv)) {
+    showToast(getStudentStageReport(conv) ? 'ℹ️ Rapport déjà envoyé' : '⚠️ Convention non signée (entreprise + université)');
     return;
   }
 
@@ -1546,61 +1602,77 @@ function openSubmitRapportModal(convId) {
   const title = document.getElementById('demandeModalTitle');
   const content = document.getElementById('demandeModalContent');
   if (title) title.textContent = '📝 Déposer mon rapport de stage';
-  content.innerHTML = `
-    <p class="text-sm text-muted mb12">Stage chez <strong>${conv.company}</strong> — convention ${conv.reference || ('SF-2026-0' + (conv.id + 46))}</p>
-    <div class="form-group"><label class="form-label">Titre du rapport *</label><input id="rapportTitle" class="form-input" value="${(u.theme || 'Rapport de stage PFE').replace(/"/g, '&quot;')}"></div>
-    <div class="form-group"><label class="form-label">Résumé (optionnel)</label><input id="rapportSummary" class="form-input" placeholder="Synthèse en une phrase"></div>
-    <div class="form-group"><label class="form-label">Contenu du rapport *</label><textarea id="rapportContent" class="form-textarea" rows="10" placeholder="Introduction, missions réalisées, compétences acquises, conclusion…"></textarea></div>
-    <div class="form-group"><label class="form-label">Nom du fichier PDF (optionnel)</label><input id="rapportFileName" class="form-input" placeholder="Ex: rapport_pfe_benali.pdf"></div>
-    <p class="text-xs text-muted">Le rapport sera transmis à l'entreprise <strong>${conv.company}</strong> et archivé dans votre dossier.</p>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+  content.innerHTML = stageReportFormHtml(conv, u, 'rapport')
+    + `<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
       <button class="btn btn-ghost" onclick="closeOverlay('demandeModal')">Annuler</button>
-      <button class="btn btn-cyan" onclick="submitStageReport()">📤 Déposer le rapport</button>
+      <button class="btn btn-cyan" onclick="submitStageReport()">📤 Envoyer à l'entreprise</button>
     </div>`;
   modal.classList.add('open');
 }
 
-async function submitStageReport() {
-  const convId = state.pendingRapportConvId;
-  const u = etu();
-  if (!convId || !u) return;
+async function submitStageReportFromDossier() {
+  const built = await buildStageReportPayload(readStageReportForm('dossierRapport_'));
+  if (built.error) { showToast('⚠️ ' + built.error); return; }
+  await postStageReport(built.convId, built.payload, { closeModal: false });
+}
 
-  const title = (document.getElementById('rapportTitle')?.value || '').trim();
-  const summary = (document.getElementById('rapportSummary')?.value || '').trim();
-  const content = (document.getElementById('rapportContent')?.value || '').trim();
-  const fileName = (document.getElementById('rapportFileName')?.value || '').trim();
-
-  if (!title || !content) {
-    showToast('⚠️ Titre et contenu du rapport obligatoires');
-    return;
-  }
-  if (content.length < 100) {
-    showToast('⚠️ Le rapport doit contenir au minimum 100 caractères');
-    return;
-  }
-
+async function postStageReport(convId, payload, opts) {
+  const options = opts || {};
+  showToast('⏳ Envoi du rapport à l\'entreprise…');
   try {
     const data = await apiJson('/api/rapports/' + convId, {
       method: 'POST',
-      body: JSON.stringify({
-        title,
-        summary,
-        content,
-        fileName,
-      }),
+      body: JSON.stringify(payload),
     });
     state.stageReports[convId] = data.report;
-    if (data.report && typeof mergeConventionFromApi === 'function') {
-      const conv = conventions.find(c => c.id === convId);
-      if (conv) conv.status = 'archived';
-    }
-    closeOverlay('demandeModal');
+    const conv = conventions.find(c => c.id === convId);
+    if (conv) conv.status = 'archived';
+    if (options.closeModal !== false) closeOverlay('demandeModal');
     state.pendingRapportConvId = null;
-    showToast('✅ Rapport déposé — visible par ' + (data.report.entrepriseNom || 'l\'entreprise'));
+    showToast('✅ Rapport envoyé à ' + (data.report.entrepriseNom || conv?.company || 'l\'entreprise'));
     refreshCurrentView();
   } catch (err) {
-    showToast('❌ ' + (err.message || 'Dépôt impossible'));
+    showToast('❌ ' + (err.message || 'Envoi impossible'));
   }
+}
+
+async function submitStageReport() {
+  const convId = state.pendingRapportConvId;
+  if (!convId) return;
+  const built = await buildStageReportPayload(readStageReportForm('rapport'));
+  if (built.error) { showToast('⚠️ ' + built.error); return; }
+  await postStageReport(convId, built.payload, { closeModal: true });
+}
+
+function downloadStudentStageReportFile(reportOrConv) {
+  let report = reportOrConv;
+  if (reportOrConv && reportOrConv.id != null && !reportOrConv.title) {
+    report = getStudentStageReport(reportOrConv);
+  }
+  if (!report) { showToast('⚠️ Rapport introuvable'); return; }
+  if (report.fileDataBase64) {
+    triggerDownloadBase64File(report.fileDataBase64, report.fileName || 'rapport_stage.pdf', report.fileMime || 'application/pdf');
+    return;
+  }
+  if (!report.hasFile) {
+    openRapportViewModal(report);
+    showToast('ℹ️ Ce rapport n\'a pas de PDF joint — lecture à l\'écran');
+    return;
+  }
+  const convId = report.conventionId || reportOrConv.id;
+  apiJson('/api/rapports/' + convId)
+    .then(function(data) {
+      const r = data.report;
+      if (!r || !r.fileDataBase64) {
+        showToast('⚠️ Fichier introuvable');
+        return;
+      }
+      if (report.conventionId) state.stageReports[report.conventionId] = r;
+      triggerDownloadBase64File(r.fileDataBase64, r.fileName || 'rapport_stage.pdf', r.fileMime || 'application/pdf');
+    })
+    .catch(function(err) {
+      showToast('❌ ' + (err.message || 'Téléchargement impossible'));
+    });
 }
 
 function openRapportViewModal(report) {
@@ -1616,8 +1688,9 @@ function openRapportViewModal(report) {
     <div class="form-group"><label class="form-label">Titre</label><div class="form-input" style="background:var(--bg2)">${report.title}</div></div>
     ${report.summary ? `<div class="form-group"><label class="form-label">Résumé</label><div class="form-input" style="background:var(--bg2)">${report.summary}</div></div>` : ''}
     <div class="form-group"><label class="form-label">Contenu</label><div class="form-textarea" style="background:var(--bg2);min-height:200px;white-space:pre-wrap">${safeContent}</div></div>
-    ${report.fileName ? `<p class="text-xs text-muted">Fichier associé : ${report.fileName}</p>` : ''}
-    <div style="display:flex;justify-content:flex-end;margin-top:12px">
+    ${report.fileName ? `<p class="text-xs text-muted">Fichier : ${report.fileName}</p>` : ''}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap">
+      ${report.hasFile ? `<button class="btn btn-cyan btn-sm" onclick="downloadStudentStageReportFile({id:${report.conventionId}})">⬇ Télécharger PDF</button>` : ''}
       <button class="btn btn-ghost" onclick="closeOverlay('demandeModal')">Fermer</button>
     </div>`;
   modal.classList.add('open');

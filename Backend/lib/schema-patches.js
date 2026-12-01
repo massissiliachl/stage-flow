@@ -23,6 +23,16 @@ async function ensureStudentProfileDocumentsColumn(pool) {
   }
 }
 
+async function ensureStageReportFileColumns(pool) {
+  if (!pool) return;
+  try {
+    await pool.query('ALTER TABLE stage_reports ADD COLUMN IF NOT EXISTS file_data_base64 TEXT');
+    await pool.query('ALTER TABLE stage_reports ADD COLUMN IF NOT EXISTS file_mime TEXT');
+  } catch (err) {
+    console.warn('[StageFlow] Migration stage_reports fichiers:', err.message);
+  }
+}
+
 async function ensureUniversityStaffUsers(pool) {
   if (!pool) return;
   const filePath = path.join(__dirname, '..', 'supabase', 'patches', '008-university-staff-users.sql');
@@ -43,6 +53,7 @@ async function runStartupSchemaPatches() {
     const pool = getPool();
     await ensureStageDemandMessageColumn(pool);
     await ensureStudentProfileDocumentsColumn(pool);
+    await ensureStageReportFileColumns(pool);
     await ensureUniversityStaffUsers(pool);
   } catch (err) {
     console.warn('[StageFlow] Patches schéma au démarrage:', err.message);

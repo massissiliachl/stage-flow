@@ -7,6 +7,7 @@ const { canAccessConvention, loadEtudiantIdentity } = require('../lib/resource-a
 const router = express.Router();
 
 function mapReportRow(row) {
+  const hasFile = Boolean(row.file_data_base64);
   return {
     id: row.id,
     conventionId: Number(row.convention_id),
@@ -18,9 +19,34 @@ function mapReportRow(row) {
     summary: row.summary || '',
     content: row.content,
     fileName: row.file_name || null,
+    fileMime: row.file_mime || null,
+    hasFile,
+    fileDataBase64: row.file_data_base64 || null,
     submittedAt: row.submitted_at,
     status: row.status,
   };
+}
+
+const MAX_REPORT_FILE_BYTES = 4 * 1024 * 1024;
+const ALLOWED_REPORT_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+
+function normalizeReportFile(body) {
+  const raw = String(body?.fileDataBase64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s/g, '');
+  if (!raw) return { base64: null, mime: null, size: 0 };
+  let size = 0;
+  try {
+    size = Buffer.from(raw, 'base64').length;
+  } catch (_) {
+    return { error: 'Fichier PDF illisible' };
+  }
+  if (size > MAX_REPORT_FILE_BYTES) {
+    return { error: 'Fichier trop volumineux (max 4 Mo)' };
+  }
+  const mime = String(body?.fileMime || 'application/pdf').trim().toLowerCase();
+  if (!ALLOWED_REPORT_MIME.has(mime)) {
+    return { error: 'Format non autorisé (PDF ou image)' };
+  }
+  return { base64: raw, mime, size };
 }
 
 async function loadConvention(client, conventionId) {
@@ -61,6 +87,10 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
     content,
     fileName,
   } = req.body || {};
+  const fileMeta = normalizeReportFile(req.body || {});
+  if (fileMeta.error) {
+    return res.status(400).json({ error: fileMeta.error });
+  }
 
   if (!conventionId || Number.isNaN(conventionId)) {
     return res.status(400).json({ error: 'Identifiant convention invalide' });
@@ -69,11 +99,13 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
   const titleTrim = (title || '').trim();
   const contentTrim = (content || '').trim();
 
-  if (!titleTrim || !contentTrim) {
-    return res.status(400).json({ error: 'Titre et contenu du rapport sont obligatoires' });
+  if (!titleTrim) {
+    return res.status(400).json({ error: 'Titre du rapport obligatoire' });
   }
-  if (contentTrim.length < 100) {
-    return res.status(400).json({ error: 'Le rapport doit contenir au moins 100 caractères' });
+  if (!fileMeta.base64 && contentTrim.length < 100) {
+    return res.status(400).json({
+      error: 'Ajoutez une synthèse (100 caractères min.) ou joignez un fichier PDF',
+    });
   }
 
   const pool = getPool();
@@ -101,7 +133,8 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
       return res.status(409).json({ error: 'La convention doit être signée (entreprise + université) avant le dépôt du rapport' });
     }
 
-    if (!isStagePeriodEnded(conv.date_fin)) {
+    const strictEnd = process.env.STAGEFLOW_REQUIRE_STAGE_END === 'true';
+    if (strictEnd && !isStagePeriodEnded(conv.date_fin)) {
       await client.query('ROLLBACK');
       const finLabel = conv.date_fin ? String(conv.date_fin).slice(0, 10) : '—';
       return res.status(409).json({
@@ -119,11 +152,14 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
       return res.status(409).json({ error: 'Un rapport a déjà été déposé pour cette convention' });
     }
 
+    const bodyText = contentTrim || (fileMeta.base64 ? 'Rapport transmis en pièce jointe PDF.' : '');
+    const safeFileName = (fileName || '').trim() || (fileMeta.base64 ? 'rapport_stage.pdf' : null);
+
     const insert = await client.query(
       `INSERT INTO stage_reports (
          convention_id, student_id, student_name, entreprise_id, entreprise_nom,
-         title, summary, content, file_name, status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'submitted')
+         title, summary, content, file_name, file_data_base64, file_mime, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'submitted')
        RETURNING *`,
       [
         conventionId,
@@ -133,8 +169,10 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
         conv.entreprise_nom,
         titleTrim,
         (summary || '').trim() || null,
-        contentTrim,
-        (fileName || '').trim() || null,
+        bodyText,
+        safeFileName,
+        fileMeta.base64,
+        fileMeta.mime,
       ]
     );
 
