@@ -1,6 +1,6 @@
 const express = require('express');
 const { getPool } = require('../lib/db');
-const { isStagePeriodEnded } = require('../lib/stage-dates');
+const { isStagePeriodEnded, computeStageDates } = require('../lib/stage-dates');
 const { parseSignaturesJson } = require('../lib/convention-map');
 const { requireAppSessionAny, requireEtudiantSession } = require('../lib/require-app-auth');
 const { canAccessConvention, loadEtudiantIdentity } = require('../lib/resource-access');
@@ -27,6 +27,16 @@ function buildAttestationTemplate(conv) {
     displayName: isBejaia ? 'Université de Béjaïa' : university,
   };
 
+  const dureeLabel = (conv.periode || st.duree || '2 mois').trim();
+  let dateDebut = conv.date_debut || null;
+  let dateFin = conv.date_fin || null;
+  if (!dateDebut || !dateFin) {
+    const anchor = dateDebut || conv.created_at || null;
+    const computed = computeStageDates(dureeLabel, anchor);
+    dateDebut = dateDebut || computed.dateDebut;
+    dateFin = dateFin || computed.dateFin;
+  }
+
   return {
     studentName: conv.student_name,
     matricule: st.matricule || '',
@@ -38,9 +48,10 @@ function buildAttestationTemplate(conv) {
     promotion: st.promotion || '',
     encadrantUniversitaire: st.encadrant || '',
     theme: conv.theme || st.theme || '',
-    periode: conv.periode || st.duree || '',
-    dateDebut: conv.date_debut || null,
-    dateFin: conv.date_fin || null,
+    periode: dureeLabel,
+    duree: dureeLabel,
+    dateDebut,
+    dateFin,
     conventionRef: conv.reference || '',
     entrepriseNom: conv.entreprise_nom,
     entrepriseWilaya: ent.wilaya || '',

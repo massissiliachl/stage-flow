@@ -1483,6 +1483,48 @@ function formatStageDate(iso) {
   } catch (e) { return '—'; }
 }
 
+function formatStageDateShort(iso) {
+  if (!iso) return '';
+  try {
+    const s = String(iso);
+    const d = s.includes('T') ? new Date(s) : new Date(s.slice(0, 10) + 'T12:00:00');
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch (e) { return ''; }
+}
+
+/** Dates réelles de stage (convention ou calcul depuis durée + date de création). */
+function resolveConventionStageDates(conv) {
+  const c = conv || {};
+  let dateDebut = c.dateDebut || c.date_debut || null;
+  let dateFin = c.dateFin || c.date_fin || null;
+  const dureeLabel = String(c.periode || c.duree || '2 mois').trim();
+  if (!dateDebut || !dateFin) {
+    const months = parseStageDurationMonths(dureeLabel);
+    const startRaw = dateDebut || c.createdAt || c.created_at || null;
+    const start = startRaw
+      ? new Date(String(startRaw).slice(0, 10) + 'T12:00:00')
+      : new Date();
+    if (!dateDebut) dateDebut = start.toISOString().slice(0, 10);
+    if (!dateFin) {
+      const end = new Date(start);
+      end.setMonth(end.getMonth() + months);
+      dateFin = end.toISOString().slice(0, 10);
+    }
+  }
+  const periodeLabel = formatStageDate(dateDebut) + ' au ' + formatStageDate(dateFin);
+  return { dateDebut, dateFin, dureeLabel, periodeLabel };
+}
+
+function formatAttestationStagePlace(t) {
+  const nom = String(t.entrepriseNom || t.company || '').trim();
+  const wil = String(t.entrepriseWilaya || '').trim();
+  const adr = String(t.entrepriseAdresse || '').trim();
+  if (nom && wil) return nom + ' — ' + wil;
+  if (nom && adr) return nom + ' — ' + adr;
+  return nom || wil || adr || '—';
+}
+
 function formatConventionArchiveDate(conv) {
   if (!conv) return '—';
   const raw = conv.archivedAt || conv.updatedAt || conv.updated_at || conv.createdAt || conv.created_at;
@@ -1534,6 +1576,76 @@ function getStudentStageReport(conv) {
   return state.stageReports && state.stageReports[conv.id] ? state.stageReports[conv.id] : null;
 }
 
+const STAGE_REPORT_DRAFT_KEY = 'sf_stage_report_draft';
+
+function isEditingStageReportDraft() {
+  if (state.currentPage !== 'dossier') return false;
+  const wrap = document.getElementById('dossier-rapport-espace');
+  if (!wrap) return false;
+  const ae = document.activeElement;
+  if (ae && wrap.contains(ae)) return true;
+  const content = document.getElementById('dossierRapport_Content');
+  const title = document.getElementById('dossierRapport_Title');
+  if (content && (content.value || '').trim()) return true;
+  if (title && (title.value || '').trim() && title !== document.activeElement) {
+    const def = (u => u && u.theme ? u.theme : '')(typeof etu === 'function' ? etu() : null);
+    if ((title.value || '').trim() !== (def || '').trim()) return true;
+  }
+  return false;
+}
+
+function saveStageReportDraftFromDom() {
+  if (typeof readStageReportForm !== 'function') return;
+  const form = readStageReportForm('dossierRapport_');
+  if (!form.convId) return;
+  if (!form.title && !form.summary && !form.content) return;
+  try {
+    sessionStorage.setItem(STAGE_REPORT_DRAFT_KEY, JSON.stringify({
+      convId: form.convId,
+      title: form.title,
+      summary: form.summary,
+      content: form.content,
+    }));
+  } catch (e) {}
+}
+
+function restoreStageReportDraft() {
+  const convIdEl = document.getElementById('dossierRapport_ConvId');
+  if (!convIdEl) return;
+  let saved;
+  try {
+    saved = sessionStorage.getItem(STAGE_REPORT_DRAFT_KEY);
+    if (!saved) return;
+    saved = JSON.parse(saved);
+  } catch (e) { return; }
+  const convId = parseInt(convIdEl.value, 10);
+  if (!saved.convId || saved.convId !== convId) return;
+  const set = function(id, val) {
+    const el = document.getElementById(id);
+    if (el && val != null && val !== '') el.value = val;
+  };
+  set('dossierRapport_Title', saved.title);
+  set('dossierRapport_Summary', saved.summary);
+  set('dossierRapport_Content', saved.content);
+}
+
+function clearStageReportDraft() {
+  try { sessionStorage.removeItem(STAGE_REPORT_DRAFT_KEY); } catch (e) {}
+}
+
+function bindStageReportDraftForm() {
+  restoreStageReportDraft();
+  const ids = ['dossierRapport_Title', 'dossierRapport_Summary', 'dossierRapport_Content'];
+  ids.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.sfDraftBound) return;
+    el.dataset.sfDraftBound = '1';
+    el.addEventListener('input', function() {
+      if (typeof saveStageReportDraftFromDom === 'function') saveStageReportDraftFromDom();
+    });
+  });
+}
+
 function stageReportFormHtml(conv, u, prefix) {
   const id = function(name) { return prefix + name; };
   const ref = conv.reference || ('SF-2026-0' + (conv.id + 46));
@@ -1542,7 +1654,7 @@ function stageReportFormHtml(conv, u, prefix) {
     <p class="text-sm text-muted mb12">Convention <strong>${ref}</strong> · Entreprise <strong>${conv.company}</strong></p>
     <div class="form-group"><label class="form-label">Titre du rapport *</label><input id="${id('Title')}" class="form-input" value="${titleDefault}"></div>
     <div class="form-group"><label class="form-label">Résumé (optionnel)</label><input id="${id('Summary')}" class="form-input" placeholder="Synthèse en une phrase"></div>
-    <div class="form-group"><label class="form-label">Synthèse / contenu</label><textarea id="${id('Content')}" class="form-textarea" rows="6" placeholder="Introduction, missions, compétences acquises, conclusion… (100 caractères min. si pas de PDF)"></textarea></div>
+    <div class="form-group"><label class="form-label">Synthèse / contenu</label><textarea id="${id('Content')}" class="form-textarea" rows="8" style="min-height:160px" placeholder="Introduction, missions, compétences acquises, conclusion… (100 caractères min. si pas de PDF)" autocomplete="off"></textarea></div>
     <div class="form-group">
       <label class="form-label">Fichier PDF du rapport</label>
       <input id="${id('File')}" type="file" class="form-input" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp">
@@ -1639,6 +1751,7 @@ async function postStageReport(convId, payload, opts) {
     if (conv) conv.status = 'archived';
     if (options.closeModal !== false) closeOverlay('demandeModal');
     state.pendingRapportConvId = null;
+    if (typeof clearStageReportDraft === 'function') clearStageReportDraft();
     showToast('✅ Rapport envoyé à ' + (data.report.entrepriseNom || conv?.company || 'l\'entreprise'));
     refreshCurrentView();
   } catch (err) {
@@ -1726,12 +1839,7 @@ function buildAttestationTemplateLocal(conv, u) {
   const branding = typeof getAttestationUniversityBranding === 'function'
     ? getAttestationUniversityBranding(university)
     : { enrolledAt: university, city: 'Béjaïa', headerNameFr: university.toUpperCase() };
-  const periodStart = conv.dateDebut || conv.date_debut;
-  const periodEnd = conv.dateFin || conv.date_fin;
-  let periodeLabel = conv.periode || '';
-  if (periodStart && periodEnd) {
-    periodeLabel = formatStageDate(periodStart) + ' au ' + formatStageDate(periodEnd);
-  }
+  const dates = resolveConventionStageDates(conv);
   return {
     studentName: u.name || conv.etudiant,
     matricule: u.matricule || conv.studentMatricule || '',
@@ -1743,13 +1851,14 @@ function buildAttestationTemplateLocal(conv, u) {
     promotion: u.promo || conv.studentPromotion || '',
     encadrantUniversitaire: u.encadrant || conv.studentEncadrant || '',
     theme: conv.theme || u.theme || '',
-    periode: periodeLabel || conv.periode || '',
-    dateDebut: periodStart,
-    dateFin: periodEnd,
+    periode: dates.dureeLabel,
+    duree: dates.dureeLabel,
+    dateDebut: dates.dateDebut,
+    dateFin: dates.dateFin,
     conventionRef: conv.reference || ('SF-2026-0' + (conv.id + 46)),
     entrepriseNom: conv.company || conv.entreprise_nom || '',
-    entrepriseWilaya: conv.entrepriseWilaya || '',
-    entrepriseAdresse: conv.entrepriseAdresse || '',
+    entrepriseWilaya: conv.entrepriseWilaya || conv.entreprise_wilaya || '',
+    entrepriseAdresse: conv.entrepriseAdresse || conv.entreprise_adresse || '',
     encadrantEntreprise: conv.encadrant_entreprise || '—',
     issuerTitle: conv.faculte ? ('Le Doyen de la ' + conv.faculte) : 'Le Chef de service des enseignements, des stages et de l\'évaluation',
   };
@@ -1770,17 +1879,31 @@ function attestationPrefilledFieldsHtml(t) {
       <div class="form-group"><label class="form-label">Promotion</label><div class="form-input" style="background:var(--bg2)">${esc(t.promotion)}</div></div>
       <div class="form-group"><label class="form-label">Université</label><div class="form-input" style="background:var(--bg2)">${esc(t.university)}</div></div>
       <div class="form-group"><label class="form-label">Faculté / Département</label><div class="form-input" style="background:var(--bg2)">${esc(t.faculte)} · ${esc(t.departement)}</div></div>
-      <div class="form-group"><label class="form-label">Entreprise d'accueil</label><div class="form-input" style="background:var(--bg2)">${esc(t.entrepriseNom)}</div></div>
+      <div class="form-group"><label class="form-label">Entreprise d'accueil</label><div class="form-input" style="background:var(--bg2)">${esc(t.entrepriseNom)}${t.entrepriseWilaya ? ' · ' + esc(t.entrepriseWilaya) : ''}</div></div>
       <div class="form-group"><label class="form-label">Encadrant entreprise</label><div class="form-input" style="background:var(--bg2)">${esc(t.encadrantEntreprise)}</div></div>
       <div class="form-group"><label class="form-label">Encadrant universitaire</label><div class="form-input" style="background:var(--bg2)">${esc(t.encadrantUniversitaire)}</div></div>
       <div class="form-group"><label class="form-label">Thème du stage</label><div class="form-input" style="background:var(--bg2)">${esc(t.theme)}</div></div>
-      <div class="form-group"><label class="form-label">Période</label><div class="form-input" style="background:var(--bg2)">${esc(t.periode)}${t.dateDebut ? ' · Du ' + formatStageDate(t.dateDebut) : ''}${t.dateFin ? ' au ' + formatStageDate(t.dateFin) : ''}</div></div>
+      <div class="form-group"><label class="form-label">Période</label><div class="form-input" style="background:var(--bg2)">${esc(t.periode || t.duree)}${t.dateDebut ? ' · Du ' + esc(formatStageDate(t.dateDebut)) : ''}${t.dateFin ? ' au ' + esc(formatStageDate(t.dateFin)) : ''}</div></div>
       <div class="form-group"><label class="form-label">Réf. convention</label><div class="form-input" style="background:var(--bg2)">${esc(t.conventionRef)}</div></div>
     </div>`;
 }
 
 function buildAttestationPdfHtml(att, template) {
-  const t = template || att.prefilled || {};
+  const raw = Object.assign({}, att && att.prefilled ? att.prefilled : {}, template || {});
+  const dates = resolveConventionStageDates({
+    dateDebut: raw.dateDebut,
+    dateFin: raw.dateFin,
+    periode: raw.periode,
+    duree: raw.duree,
+    createdAt: raw.createdAt,
+  });
+  const dureeLabel = raw.duree || raw.periode || dates.dureeLabel;
+  const t = Object.assign({}, raw, {
+    dateDebut: dates.dateDebut,
+    dateFin: dates.dateFin,
+    periode: String(dureeLabel).includes(' au ') ? dates.dureeLabel : dureeLabel,
+    duree: dates.dureeLabel,
+  });
   const branding = getAttestationUniversityBranding(t.university);
   const b = Object.assign({}, branding, t.branding || {});
   if (!b.logoHtml && b.logoUrl) {
@@ -1792,9 +1915,9 @@ function buildAttestationPdfHtml(att, template) {
   const missions = att ? att.missions : '';
   const competences = att ? att.competences : '';
   const commentaire = att ? att.commentaire : '';
-  const periodFrom = t.dateDebut ? formatStageDate(t.dateDebut) : (t.periode ? t.periode.split(' au ')[0] : '');
-  const periodTo = t.dateFin ? formatStageDate(t.dateFin) : (t.periode && t.periode.includes(' au ') ? t.periode.split(' au ')[1] : t.periode);
-  const stagePlace = [t.entrepriseNom, t.entrepriseWilaya].filter(Boolean).join(' — ') || t.entrepriseNom;
+  const periodFrom = formatStageDateShort(t.dateDebut) || formatStageDate(t.dateDebut);
+  const periodTo = formatStageDateShort(t.dateFin) || formatStageDate(t.dateFin);
+  const stagePlace = formatAttestationStagePlace(t);
   const faitLe = new Date().toLocaleDateString('fr-FR');
   const issuer = t.issuerTitle || t.encadrantUniversitaire || 'Le Chef de service des enseignements, des stages et de l\'évaluation';
 

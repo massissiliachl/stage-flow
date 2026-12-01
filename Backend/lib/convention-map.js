@@ -2,6 +2,8 @@
  * Snapshot parties (étudiant + entreprise) pour conventions de stage
  */
 
+const { computeStageDates } = require('./stage-dates');
+
 function parseSignaturesJson(raw) {
   if (!raw) return {};
   if (typeof raw === 'object') return raw;
@@ -18,6 +20,14 @@ function mapConventionRow(row) {
   const parties = sig.parties || {};
   const st = parties.student || {};
   const ent = parties.entreprise || {};
+  const periode = row.periode || st.duree || '';
+  let dateDebut = row.date_debut || null;
+  let dateFin = row.date_fin || null;
+  if (!dateDebut || !dateFin) {
+    const computed = computeStageDates(periode || '2 mois', dateDebut || row.created_at || null);
+    dateDebut = dateDebut || computed.dateDebut;
+    dateFin = dateFin || computed.dateFin;
+  }
 
   return {
     id: Number(row.id),
@@ -26,9 +36,9 @@ function mapConventionRow(row) {
     company: row.entreprise_nom,
     entrepriseId: row.entreprise_id ? Number(row.entreprise_id) : null,
     theme: row.theme || st.theme || '',
-    periode: row.periode || st.duree || '',
-    dateDebut: row.date_debut || null,
-    dateFin: row.date_fin || null,
+    periode,
+    dateDebut,
+    dateFin,
     status: row.status,
     signed_etudiant: Boolean(row.signed_etudiant),
     signed_entreprise: Boolean(row.signed_entreprise),

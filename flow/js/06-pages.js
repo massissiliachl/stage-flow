@@ -321,6 +321,7 @@ ${canRapport ? `
   <p class="text-sm text-muted mb16">Rédigez votre synthèse et/ou joignez le PDF final. Une fois envoyé, le rapport est visible par l'entreprise <strong>${conv.company}</strong> dans son espace StageFlow.</p>
   ${typeof stageReportFormHtml === 'function' ? stageReportFormHtml(conv, u, 'dossierRapport_') : ''}
   <button type="button" class="btn btn-cyan w-full mt12" onclick="submitStageReportFromDossier()">📤 Envoyer à l'entreprise</button>
+  <p class="text-xs text-muted mt8" style="margin-bottom:0">Astuce : vous pouvez joindre un PDF <em>ou</em> rédiger au moins 100 caractères ci-dessus.</p>
 </div>` : ''}`;
 })()}`,
 

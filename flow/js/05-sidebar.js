@@ -102,6 +102,9 @@ function navigateTo(pageId) {
   const renderPage = function() {
   try{
     document.getElementById('mainContent').innerHTML = getPageHTML(pageId);
+    if (pageId === 'dossier' && typeof bindStageReportDraftForm === 'function') {
+      bindStageReportDraftForm();
+    }
   }catch(err){
     console.error("Erreur lors de l'affichage de la page", pageId, err);
     document.getElementById('mainContent').innerHTML = `<div class="empty-state"><div class="ico">⚠️</div><p>Une erreur est survenue lors de l'affichage de cette page.</p><p class="text-xs text-muted">${(err&&err.message)||''}</p></div>`;

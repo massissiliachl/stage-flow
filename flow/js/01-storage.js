@@ -298,7 +298,7 @@ async function syncRoleDataFromDb() {
   }
   if (state.role === 'etudiant' && state.user && typeof syncEtudiantFromDb === 'function') {
     await syncEtudiantFromDb();
-    return { changed: true, newDemandes: [] };
+    return { changed: false, newDemandes: [] };
   }
   if (state.role === 'universite' && typeof syncUniversiteFromDb === 'function') {
     return syncUniversiteFromDb();
@@ -354,11 +354,23 @@ function startSharedSync(){
   scheduleNext();
 }
 
+function shouldDeferRefreshForStageReportDraft() {
+  if (typeof isEditingStageReportDraft === 'function' && isEditingStageReportDraft()) {
+    if (typeof saveStageReportDraftFromDom === 'function') saveStageReportDraftFromDom();
+    return true;
+  }
+  return false;
+}
+
 // Recharge la page courante et les éléments dynamiques (badges, modales ouvertes)
 function refreshCurrentView(){
+  if (shouldDeferRefreshForStageReportDraft()) return;
   if(state.currentPage){
     try{
       document.getElementById('mainContent').innerHTML = getPageHTML(state.currentPage);
+      if (state.currentPage === 'dossier' && typeof bindStageReportDraftForm === 'function') {
+        bindStageReportDraftForm();
+      }
     }catch(err){
       console.error('Erreur de rafraîchissement de la page', state.currentPage, err);
     }
