@@ -27,7 +27,7 @@ function mapReportRow(row) {
   };
 }
 
-const MAX_REPORT_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_REPORT_FILE_BYTES = 100 * 1024 * 1024;
 const ALLOWED_REPORT_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 function normalizeReportFile(body) {
@@ -40,7 +40,7 @@ function normalizeReportFile(body) {
     return { error: 'Fichier PDF illisible' };
   }
   if (size > MAX_REPORT_FILE_BYTES) {
-    return { error: 'Fichier trop volumineux (max 4 Mo)' };
+    return { error: 'Fichier trop volumineux pour le serveur' };
   }
   let mime = String(body?.fileMime || '').trim().toLowerCase();
   const fileName = String(body?.fileName || '').toLowerCase();
@@ -110,9 +110,9 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
   if (!titleTrim) {
     return res.status(400).json({ error: 'Titre du rapport obligatoire' });
   }
-  if (!fileMeta.base64 && contentTrim.length < 100) {
+  if (!fileMeta.base64 && !contentTrim && !(summary || '').trim()) {
     return res.status(400).json({
-      error: 'Ajoutez une synthèse (100 caractères min.) ou joignez un fichier PDF',
+      error: 'Ajoutez une synthèse, un résumé ou joignez un fichier',
     });
   }
 

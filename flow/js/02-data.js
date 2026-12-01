@@ -100,7 +100,7 @@ async function apiJson(path, options = {}, attempt = 0) {
       msg = 'Session requise — déconnectez-vous puis reconnectez-vous.';
     }
     if (!msg && res.status === 413) {
-      msg = 'Fichier trop volumineux — PDF max 4 Mo.';
+      msg = 'Fichier trop volumineux — essayez un PDF plus léger.';
     }
     if (!msg && /<!DOCTYPE/i.test(raw)) {
       msg = 'Base de données inaccessible. Sur supabase.com, cliquez « Resume project », attendez 2 minutes, puis réessayez.';

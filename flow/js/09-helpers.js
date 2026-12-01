@@ -169,7 +169,7 @@ function renderStudentProfileDocumentsBlock() {
   const otherRows = otherDocs.map(studentProfileDocRow).join('');
 
   return `${slotRows}${otherRows}
-    <p class="text-xs text-muted" style="margin-top:12px;line-height:1.5">Formats acceptés : PDF, JPEG, PNG, WebP · 4 Mo max · visible par les entreprises lors de vos candidatures.</p>
+    <p class="text-xs text-muted" style="margin-top:12px;line-height:1.5">Formats acceptés : PDF, JPEG, PNG, WebP — visible par les entreprises lors de vos candidatures.</p>
     <div style="margin-top:12px"><button class="btn btn-ghost w-full" onclick="openAddStudentDocumentModal('other')">+ Ajouter un document</button></div>`;
 }
 
@@ -232,7 +232,7 @@ function openAddStudentDocumentModal(presetCategory, replaceDocId) {
       <input id="studentDocCustomLabel" class="form-input" placeholder="Ex: Certificat de scolarité">
     </div>
     <div class="form-group">
-      <label class="form-label">Fichier * (PDF ou image, max 4 Mo)</label>
+      <label class="form-label">Fichier * (PDF ou image)</label>
       <input type="file" id="studentDocFile" class="form-input" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp">
     </div>
     <p class="text-xs text-muted">${slot ? 'Remplace automatiquement l\'ancien fichier de cette catégorie.' : 'Le document sera enregistré sur votre profil StageFlow.'}</p>
@@ -269,10 +269,6 @@ async function submitStudentDocumentUpload() {
   const file = fileInput && fileInput.files && fileInput.files[0];
   if (!file) {
     showToast('⚠️ Choisissez un fichier');
-    return;
-  }
-  if (file.size > 4 * 1024 * 1024) {
-    showToast('⚠️ Fichier trop volumineux (max 4 Mo)');
     return;
   }
   const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -1654,11 +1650,11 @@ function stageReportFormHtml(conv, u, prefix) {
     <p class="text-sm text-muted mb12">Convention <strong>${ref}</strong> · Entreprise <strong>${conv.company}</strong></p>
     <div class="form-group"><label class="form-label">Titre du rapport *</label><input id="${id('Title')}" class="form-input" value="${titleDefault}"></div>
     <div class="form-group"><label class="form-label">Résumé (optionnel)</label><input id="${id('Summary')}" class="form-input" placeholder="Synthèse en une phrase"></div>
-    <div class="form-group"><label class="form-label">Synthèse / contenu</label><textarea id="${id('Content')}" class="form-textarea" rows="8" style="min-height:160px" placeholder="Introduction, missions, compétences acquises, conclusion… (100 caractères min. si pas de PDF)" autocomplete="off"></textarea></div>
+    <div class="form-group"><label class="form-label">Synthèse / contenu</label><textarea id="${id('Content')}" class="form-textarea" rows="8" style="min-height:160px" placeholder="Introduction, missions, compétences acquises, conclusion…" autocomplete="off"></textarea></div>
     <div class="form-group">
       <label class="form-label">Fichier PDF du rapport</label>
       <input id="${id('File')}" type="file" class="form-input" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp">
-      <p class="text-xs text-muted" style="margin-top:6px">PDF recommandé · max 4 Mo — visible par l'entreprise d'accueil</p>
+      <p class="text-xs text-muted" style="margin-top:6px">PDF ou image — visible par l'entreprise d'accueil</p>
     </div>
     <input type="hidden" id="${id('ConvId')}" value="${conv.id}">`;
 }
@@ -1688,7 +1684,6 @@ async function buildStageReportPayload(form) {
   let fileMime = null;
   let fileName = null;
   if (form.file) {
-    if (form.file.size > 4 * 1024 * 1024) return { error: 'Fichier trop volumineux (max 4 Mo)' };
     fileName = form.file.name;
     const rawMime = (form.file.type || '').trim().toLowerCase();
     fileMime = (!rawMime || rawMime === 'application/octet-stream')
@@ -1696,8 +1691,8 @@ async function buildStageReportPayload(form) {
       : rawMime;
     fileDataBase64 = await readFileAsBase64(form.file);
   }
-  if (!fileDataBase64 && form.content.length < 100) {
-    return { error: 'Rédigez au moins 100 caractères ou joignez un PDF' };
+  if (!fileDataBase64 && !form.content && !form.summary) {
+    return { error: 'Ajoutez une synthèse, un résumé ou joignez un fichier' };
   }
   return {
     payload: {

@@ -5,7 +5,7 @@ const { requireEtudiantSession } = require('../lib/require-app-auth');
 const router = express.Router();
 router.use(requireEtudiantSession);
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
   'application/pdf',
   'image/jpeg',
@@ -164,7 +164,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Encodage du fichier invalide' });
   }
   if (sizeBytes > MAX_FILE_BYTES) {
-    return res.status(400).json({ error: 'Fichier trop volumineux (max 4 Mo)' });
+    return res.status(400).json({ error: 'Fichier trop volumineux pour le serveur' });
   }
 
   const mime = String(mimeType || 'application/pdf').trim().toLowerCase();

@@ -13,8 +13,8 @@ const studentDocumentsRouter = require('./routes/student-documents').studentDocu
 const stageReportsRouter = require('./routes/stage-reports').stageReportsRouter;
 
 /** PDF / pièces jointes (base64) — avant le parseur JSON 1 Mo global */
-app.use('/api/etudiant/documents', express.json({ limit: '8mb' }), studentDocumentsRouter);
-app.use('/api/rapports', express.json({ limit: '8mb' }), stageReportsRouter);
+app.use('/api/etudiant/documents', express.json({ limit: '150mb' }), studentDocumentsRouter);
+app.use('/api/rapports', express.json({ limit: '150mb' }), stageReportsRouter);
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -95,7 +95,7 @@ app.get('/api/health', async (req, res) => {
 app.use((err, req, res, next) => {
   if (err && (err.type === 'entity.too.large' || err.status === 413)) {
     return res.status(413).json({
-      error: 'Fichier trop volumineux — PDF max 4 Mo (réduisez la taille ou envoyez la synthèse sans PDF).',
+      error: 'Fichier trop volumineux pour le serveur — réduisez légèrement le PDF ou réessayez plus tard.',
       code: 'PAYLOAD_TOO_LARGE',
     });
   }
