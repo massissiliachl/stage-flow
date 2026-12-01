@@ -42,7 +42,15 @@ function normalizeReportFile(body) {
   if (size > MAX_REPORT_FILE_BYTES) {
     return { error: 'Fichier trop volumineux (max 4 Mo)' };
   }
-  const mime = String(body?.fileMime || 'application/pdf').trim().toLowerCase();
+  let mime = String(body?.fileMime || '').trim().toLowerCase();
+  const fileName = String(body?.fileName || '').toLowerCase();
+  if (!mime || mime === 'application/octet-stream') {
+    if (fileName.endsWith('.pdf')) mime = 'application/pdf';
+    else if (/\.(jpe?g)$/.test(fileName)) mime = 'image/jpeg';
+    else if (fileName.endsWith('.png')) mime = 'image/png';
+    else if (fileName.endsWith('.webp')) mime = 'image/webp';
+  }
+  if (!mime) mime = 'application/pdf';
   if (!ALLOWED_REPORT_MIME.has(mime)) {
     return { error: 'Format non autorisé (PDF ou image)' };
   }
@@ -207,12 +215,21 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
       report: mapReportRow(insert.rows[0]),
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    try { await client.query('ROLLBACK'); } catch (_) {}
     console.error('Submit rapport error:', err.message);
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Rapport déjà déposé pour cette convention' });
     }
-    res.status(500).json({ error: 'Erreur lors du dépôt du rapport' });
+    if (/file_data_base64|mise à jour pour joindre/i.test(err.message || '')) {
+      return res.status(503).json({
+        error: 'Base de données à mettre à jour pour les PDF — réessayez dans 2 minutes après redéploiement API.',
+        code: 'SCHEMA_MIGRATION',
+      });
+    }
+    res.status(500).json({
+      error: err.message || 'Erreur lors du dépôt du rapport',
+      code: 'REPORT_SUBMIT_FAILED',
+    });
   } finally {
     client.release();
   }

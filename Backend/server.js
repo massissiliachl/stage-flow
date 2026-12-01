@@ -8,8 +8,15 @@ const PORT = process.env.PORT || 3000;
 
 app.use(securityHeaders);
 app.use(cors(buildCorsOptions()));
+
+const studentDocumentsRouter = require('./routes/student-documents').studentDocumentsRouter;
+const stageReportsRouter = require('./routes/stage-reports').stageReportsRouter;
+
+/** PDF / pièces jointes (base64) — avant le parseur JSON 1 Mo global */
+app.use('/api/etudiant/documents', express.json({ limit: '8mb' }), studentDocumentsRouter);
+app.use('/api/rapports', express.json({ limit: '8mb' }), stageReportsRouter);
+
 app.use(express.json({ limit: '1mb' }));
-app.use('/api/etudiant/documents', express.json({ limit: '6mb' }), require('./routes/student-documents').studentDocumentsRouter);
 
 app.use('/api/auth/entreprise', require('./routes/auth-entreprise'));
 app.use('/api/auth/etudiant', require('./routes/auth-etudiant'));
@@ -22,7 +29,6 @@ const { entreprisesRouter, demandesRouter, conventionsRouter } = require('./rout
 app.use('/api/entreprises', entreprisesRouter);
 app.use('/api/demandes', demandesRouter);
 app.use('/api/conventions', conventionsRouter);
-app.use('/api/rapports', require('./routes/stage-reports').stageReportsRouter);
 app.use('/api/attestations', require('./routes/stage-attestations').stageAttestationsRouter);
 app.use('/api/stats', require('./routes/platform-stats'));
 app.use('/api/universities', require('./routes/universities-structure'));
@@ -84,6 +90,19 @@ app.get('/api/health', async (req, res) => {
     };
     res.status(503).json(status);
   }
+});
+
+app.use((err, req, res, next) => {
+  if (err && (err.type === 'entity.too.large' || err.status === 413)) {
+    return res.status(413).json({
+      error: 'Fichier trop volumineux — PDF max 4 Mo (réduisez la taille ou envoyez la synthèse sans PDF).',
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Corps de requête invalide', code: 'BAD_JSON' });
+  }
+  next(err);
 });
 
 const server = app.listen(PORT);

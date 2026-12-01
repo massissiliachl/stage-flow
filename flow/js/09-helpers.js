@@ -1673,6 +1673,15 @@ function readStageReportForm(prefix) {
   return { title, summary, content, convId, file };
 }
 
+function inferUploadMimeFromFileName(name, fallbackMime) {
+  const n = String(name || '').toLowerCase();
+  if (n.endsWith('.pdf')) return 'application/pdf';
+  if (/\.(jpe?g)$/.test(n)) return 'image/jpeg';
+  if (n.endsWith('.png')) return 'image/png';
+  if (n.endsWith('.webp')) return 'image/webp';
+  return fallbackMime || 'application/pdf';
+}
+
 async function buildStageReportPayload(form) {
   if (!form.title) return { error: 'Titre du rapport obligatoire' };
   let fileDataBase64 = null;
@@ -1681,7 +1690,10 @@ async function buildStageReportPayload(form) {
   if (form.file) {
     if (form.file.size > 4 * 1024 * 1024) return { error: 'Fichier trop volumineux (max 4 Mo)' };
     fileName = form.file.name;
-    fileMime = form.file.type || 'application/pdf';
+    const rawMime = (form.file.type || '').trim().toLowerCase();
+    fileMime = (!rawMime || rawMime === 'application/octet-stream')
+      ? inferUploadMimeFromFileName(fileName, 'application/pdf')
+      : rawMime;
     fileDataBase64 = await readFileAsBase64(form.file);
   }
   if (!fileDataBase64 && form.content.length < 100) {
