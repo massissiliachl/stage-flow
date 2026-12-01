@@ -17,6 +17,8 @@ const STUDENT_UNIVERSITIES = [
       'Faculté de Médecine',
       'Faculté des Sciences Économiques, Commerciales et des Sciences de Gestion',
       'Faculté des Sciences Humaines et Sociales',
+      'Faculté SHS',
+      'Faculté de Droit',
     ],
   },
 ];
@@ -150,13 +152,29 @@ function normalizeFacultyKey(name) {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+/** Synonymes courants (plateforme / officiel). */
+const FACULTY_EQUIVALENT_GROUPS = [
+  ['faculte shs', 'faculte des sciences humaines et sociales'],
+  ['faculte de droit', 'faculte de droit et des sciences politiques'],
+];
+
+function facultyKeysMatch(a, b) {
+  const ka = normalizeFacultyKey(a);
+  const kb = normalizeFacultyKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  return FACULTY_EQUIVALENT_GROUPS.some(function(group) {
+    return group.includes(ka) && group.includes(kb);
+  });
+}
+
 function isValidStudentFacultyInList(list, universityName, faculteName) {
   const uni = findUniversityInList(list, universityName);
   if (!uni) return false;
   const fac = String(faculteName || '').trim();
-  const facKey = normalizeFacultyKey(fac);
+  if (!fac) return false;
   return uni.faculties.some(function(f) {
-    return f === fac || normalizeFacultyKey(f) === facKey;
+    return f === fac || facultyKeysMatch(f, fac);
   });
 }
 

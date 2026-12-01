@@ -1,5 +1,5 @@
 const express = require('express');
-const { getPool } = require('../lib/db');
+const { getPool, isDatabaseUnavailable, describeDatabaseError } = require('../lib/db');
 const { hashPassword, verifyPassword } = require('../lib/password');
 const { issueVerificationEmail } = require('../lib/email-verify');
 const { hasEmailVerifyColumns } = require('../lib/email-verify-db');
@@ -162,14 +162,17 @@ router.post('/register', registerLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères' });
   }
 
-  const pool = getPool();
-
-  if (!(await isValidStudentFacultyMerged(pool, universityTrim, faculteTrim))) {
-    return res.status(400).json({ error: 'Université ou faculté invalide' });
-  }
-  const client = await pool.connect();
-
+  let client;
   try {
+    const pool = getPool();
+
+    if (!(await isValidStudentFacultyMerged(pool, universityTrim, faculteTrim))) {
+      return res.status(400).json({
+        error: 'Université ou faculté invalide — choisissez une faculté dans la liste déroulante',
+      });
+    }
+    client = await pool.connect();
+
     await client.query('BEGIN');
 
     const existing = await client.query(
@@ -319,14 +322,22 @@ router.post('/register', registerLimiter, async (req, res) => {
       matriculePendingReview: !!adminVerify,
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
     console.error('Register etudiant error:', err.message);
+    if (isDatabaseUnavailable(err)) {
+      return res.status(503).json({
+        error: describeDatabaseError(err),
+        code: 'DATABASE_UNAVAILABLE',
+      });
+    }
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Email ou matricule déjà utilisé' });
     }
     res.status(500).json({ error: 'Erreur lors de la création du compte étudiant' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
@@ -434,6 +445,12 @@ router.post('/login', loginLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error('Login etudiant error:', err.message);
+    if (isDatabaseUnavailable(err)) {
+      return res.status(503).json({
+        error: describeDatabaseError(err),
+        code: 'DATABASE_UNAVAILABLE',
+      });
+    }
     res.status(500).json({ error: 'Erreur lors de la connexion' });
   }
 });

@@ -94,6 +94,8 @@ async function apiJson(path, options = {}, attempt = 0) {
   try { data = raw ? JSON.parse(raw) : {}; } catch (_) {}
   if (!res.ok) {
     let msg = data.error || data.hint;
+    if (!msg && data.postgres && data.postgres.hint) msg = data.postgres.hint;
+    if (!msg && res.status === 429) msg = 'Trop de tentatives — attendez 1 minute.';
     if (!msg && /<!DOCTYPE/i.test(raw)) {
       msg = 'Base de données inaccessible. Sur supabase.com, cliquez « Resume project », attendez 2 minutes, puis réessayez.';
     }
@@ -198,7 +200,9 @@ async function refreshDatabaseStatusBanner(containerId) {
 async function warnIfDatabaseOffline() {
   const ok = await checkApiDatabaseHealth();
   if (ok) return true;
-  showToast('⚠️ Base en pause — reprenez le projet sur Supabase (Resume project), attendez 2 min.');
+  showToast(
+    '⚠️ Base en pause : sur supabase.com ouvrez le projet → Resume project, attendez 2 min, puis Ctrl+F5.'
+  );
   return false;
 }
 

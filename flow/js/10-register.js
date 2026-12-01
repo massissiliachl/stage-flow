@@ -63,6 +63,8 @@ let STUDENT_REGISTER_UNIVERSITIES = typeof getUniversitiesForStudentRegistration
       'Faculté de Médecine',
       'Faculté des Sciences Économiques, Commerciales et des Sciences de Gestion',
       'Faculté des Sciences Humaines et Sociales',
+      'Faculté SHS',
+      'Faculté de Droit',
     ],
   },
 ];
@@ -282,6 +284,7 @@ function renderStudentRegisterForm(){
   if (!box) return;
   const initialOptions = studentRegUniversityOptionsHtml();
   box.innerHTML = `
+    <div id="reg_stu_db_status" style="display:none"></div>
     <p class="auth-sub">Créez votre compte étudiant pour postuler et suivre votre convention PFE.</p>
 
     <div style="background:var(--bg2);border-radius:var(--r2);padding:10px 14px;margin-bottom:14px;font-size:12px;font-weight:600;color:var(--text2)">👤 Identité</div>
@@ -338,6 +341,9 @@ function renderStudentRegisterForm(){
     refreshStudentUniversitySelect();
     if (typeof updateStudentRegUniversityBranding === 'function') updateStudentRegUniversityBranding();
   });
+  setTimeout(function() {
+    if (typeof refreshDatabaseStatusBanner === 'function') refreshDatabaseStatusBanner('reg_stu_db_status');
+  }, 0);
 }
 
 function toggleStudentGroupFields(groupType){
@@ -425,6 +431,7 @@ async function submitRegisterEtudiant(){
     showToast('⚠️ Renseignez le nom de chaque coéquipier');
     return;
   }
+  if (!(await warnIfDatabaseOffline())) return;
 
   const payload = {
     name, matricule, email, password: pw, specialty, promo, university,
@@ -462,6 +469,10 @@ async function submitRegisterEtudiant(){
     });
     showToast('📧 Compte créé — vérifiez votre email pour vous connecter');
   } catch (err) {
+    if (err.code === 'DATABASE_UNAVAILABLE' || err.status === 503) {
+      showToast('⚠️ ' + (err.message || 'Base de données indisponible'));
+      return;
+    }
     showToast('❌ ' + (err.message || 'Erreur lors de la création du compte'));
   }
 }
@@ -520,6 +531,10 @@ async function submitRegisterEntreprise(){
     });
     showToast(`📧 Compte créé — identifiant : ${data.identifiant}. Vérifiez votre email.`);
   } catch (err) {
+    if (err.code === 'DATABASE_UNAVAILABLE' || err.status === 503) {
+      showToast('⚠️ ' + (err.message || 'Base de données indisponible'));
+      return;
+    }
     showToast('❌ ' + (err.message || 'Erreur lors de la création du compte'));
   }
 }

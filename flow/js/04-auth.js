@@ -102,6 +102,7 @@ function openStudentLoginModal(){
   const title = document.querySelector('#studentLoginModal .modal-title');
   if (title) title.textContent = '🎓 Connexion Étudiant';
   document.getElementById('studentLoginModalContent').innerHTML = `
+    <div id="stu_login_db_status" style="display:none"></div>
     <p class="auth-sub">Connectez-vous avec votre matricule et le mot de passe créés lors de votre inscription.</p>
     <div class="form-group"><label class="form-label">N° matricule</label><input id="studentLoginMatricule" class="form-input" type="text" inputmode="numeric" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Votre numéro de matricule"></div>
     <div class="form-group"><label class="form-label">Mot de passe</label><input id="studentLoginPassword" type="password" class="form-input" autocomplete="current-password" placeholder="••••••••"></div>
@@ -111,6 +112,9 @@ function openStudentLoginModal(){
       <a href="#" onclick="showStudentRegisterForm();return false;" style="color:var(--cyan2);font-weight:600">Créer un compte étudiant</a>
     </p>`;
   document.getElementById('studentLoginModal').classList.add('open');
+  setTimeout(function() {
+    if (typeof refreshDatabaseStatusBanner === 'function') refreshDatabaseStatusBanner('stu_login_db_status');
+  }, 0);
 }
 
 async function submitStudentLogin(){
@@ -123,6 +127,7 @@ async function submitStudentLogin(){
     showToast('⚠️ Matricule et mot de passe requis');
     return;
   }
+  if (typeof warnIfDatabaseOffline === 'function' && !(await warnIfDatabaseOffline())) return;
 
   showToast('⏳ Connexion…');
   if (typeof warmApiForLogin === 'function') await warmApiForLogin();
@@ -163,6 +168,10 @@ async function submitStudentLogin(){
     }
     if (err.code === 'ADMIN_VERIFICATION_REJECTED') {
       showToast('❌ ' + (err.message || 'Inscription refusée par l\'administration'));
+      return;
+    }
+    if (err.code === 'DATABASE_UNAVAILABLE' || err.status === 503) {
+      showToast('⚠️ ' + (err.message || 'Base de données en pause — Resume project sur Supabase'));
       return;
     }
     if (err.code === 'NETWORK_ERROR' || err.status === 0) {
@@ -235,6 +244,7 @@ async function submitCompanyLogin(){
     showToast('⚠️ Identifiant et mot de passe requis');
     return;
   }
+  if (typeof warnIfDatabaseOffline === 'function' && !(await warnIfDatabaseOffline())) return;
 
   try {
     const data = await apiJson('/api/auth/entreprise/login', {
