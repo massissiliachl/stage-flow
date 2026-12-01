@@ -1,5 +1,5 @@
 function normalizeName(value) {
-  return String(value || '').trim().toLowerCase();
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function scopeTextMatch(fieldValue, scopeText) {
@@ -19,6 +19,10 @@ function conventionInUniversiteScope(conv, session) {
 function canAccessConvention(session, conv) {
   if (!session || !conv) return false;
   if (session.aud === 'etudiant') {
+    if (conv.student_id != null && session.userId != null
+        && Number(conv.student_id) === Number(session.userId)) {
+      return true;
+    }
     const student = normalizeName(conv.student_name);
     const me = normalizeName(session.displayName);
     return Boolean(student && me && student === me);

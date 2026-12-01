@@ -155,26 +155,45 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
     const bodyText = contentTrim || (fileMeta.base64 ? 'Rapport transmis en pièce jointe PDF.' : '');
     const safeFileName = (fileName || '').trim() || (fileMeta.base64 ? 'rapport_stage.pdf' : null);
 
-    const insert = await client.query(
-      `INSERT INTO stage_reports (
-         convention_id, student_id, student_name, entreprise_id, entreprise_nom,
-         title, summary, content, file_name, file_data_base64, file_mime, status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'submitted')
-       RETURNING *`,
-      [
-        conventionId,
-        req.appSession.userId || conv.student_id || null,
-        nameTrim,
-        conv.entreprise_id,
-        conv.entreprise_nom,
-        titleTrim,
-        (summary || '').trim() || null,
-        bodyText,
-        safeFileName,
-        fileMeta.base64,
-        fileMeta.mime,
-      ]
-    );
+    const insertParams = [
+      conventionId,
+      req.appSession.userId || conv.student_id || null,
+      nameTrim,
+      conv.entreprise_id,
+      conv.entreprise_nom,
+      titleTrim,
+      (summary || '').trim() || null,
+      bodyText,
+      safeFileName,
+      fileMeta.base64,
+      fileMeta.mime,
+    ];
+    let insert;
+    try {
+      insert = await client.query(
+        `INSERT INTO stage_reports (
+           convention_id, student_id, student_name, entreprise_id, entreprise_nom,
+           title, summary, content, file_name, file_data_base64, file_mime, status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'submitted')
+         RETURNING *`,
+        insertParams
+      );
+    } catch (colErr) {
+      if (colErr.code !== '42703' && !/file_data_base64|file_mime/i.test(colErr.message)) {
+        throw colErr;
+      }
+      if (fileMeta.base64) {
+        throw new Error('La base de données doit être mise à jour pour joindre un PDF (redéployez l’API)');
+      }
+      insert = await client.query(
+        `INSERT INTO stage_reports (
+           convention_id, student_id, student_name, entreprise_id, entreprise_nom,
+           title, summary, content, file_name, status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'submitted')
+         RETURNING *`,
+        insertParams.slice(0, 9)
+      );
+    }
 
     await client.query(
       `UPDATE conventions SET status = 'archived', updated_at = NOW() WHERE id = $1`,

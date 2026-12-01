@@ -1611,9 +1611,19 @@ function openSubmitRapportModal(convId) {
 }
 
 async function submitStageReportFromDossier() {
-  const built = await buildStageReportPayload(readStageReportForm('dossierRapport_'));
+  const form = readStageReportForm('dossierRapport_');
+  let convId = form.convId;
+  if (!convId || Number.isNaN(convId)) {
+    const conv = typeof resolveStudentConv === 'function' ? resolveStudentConv(etu()) : null;
+    convId = conv && conv.id;
+  }
+  if (!convId) {
+    showToast('⚠️ Convention introuvable — rechargez la page');
+    return;
+  }
+  const built = await buildStageReportPayload({ ...form, convId });
   if (built.error) { showToast('⚠️ ' + built.error); return; }
-  await postStageReport(built.convId, built.payload, { closeModal: false });
+  await postStageReport(convId, built.payload, { closeModal: false });
 }
 
 async function postStageReport(convId, payload, opts) {

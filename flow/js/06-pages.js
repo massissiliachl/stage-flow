@@ -268,8 +268,8 @@ ${(() => {
       + (report.hasFile ? `<button class="btn btn-ghost btn-sm" onclick="downloadStudentStageReportFile({id:${conv.id}})">⬇ PDF</button>` : '');
   } else if (canRapport) {
     rapportAction = `<button class="btn btn-cyan btn-sm" onclick="document.getElementById('dossier-rapport-espace')?.scrollIntoView({behavior:'smooth'})">📝 Rédiger</button>`;
-  } else if (signed && finDate && !ended) {
-    rapportAction = `<span class="text-xs text-muted">Convention signée — dépôt ouvert</span>`;
+  } else if (signed) {
+    rapportAction = `<span class="text-xs text-muted">Dépôt indisponible — reconnectez-vous si besoin</span>`;
   } else {
     rapportAction = `<span class="text-xs text-muted">Convention non signée</span>`;
   }

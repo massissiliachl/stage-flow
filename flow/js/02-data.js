@@ -96,6 +96,9 @@ async function apiJson(path, options = {}, attempt = 0) {
     let msg = data.error || data.hint;
     if (!msg && data.postgres && data.postgres.hint) msg = data.postgres.hint;
     if (!msg && res.status === 429) msg = 'Trop de tentatives — attendez 1 minute.';
+    if (!msg && res.status === 401 && data.code === 'APP_AUTH_REQUIRED') {
+      msg = 'Session requise — déconnectez-vous puis reconnectez-vous.';
+    }
     if (!msg && /<!DOCTYPE/i.test(raw)) {
       msg = 'Base de données inaccessible. Sur supabase.com, cliquez « Resume project », attendez 2 minutes, puis réessayez.';
     }

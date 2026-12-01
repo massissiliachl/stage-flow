@@ -444,6 +444,7 @@ async function submitRegisterEtudiant(){
       body: JSON.stringify(payload),
     });
     if (data.user && !data.requiresEmailVerification) {
+      if (typeof setAppAuthToken === 'function' && data.token) setAppAuthToken('etudiant', data.token);
       const account = { ...data.user, password: pw, _role: 'etudiant' };
       registeredAccounts.etudiant[matricule] = account;
       closeOverlay('studentLoginModal');
@@ -511,6 +512,7 @@ async function submitRegisterEntreprise(){
     });
 
     if (data.user && !data.requiresEmailVerification) {
+      if (typeof setAppAuthToken === 'function' && data.token) setAppAuthToken('entreprise', data.token);
       closeOverlay('registerModal');
       showToast(`✅ Compte créé — identifiant : ${data.identifiant}`);
       await loadCompaniesFromDb();

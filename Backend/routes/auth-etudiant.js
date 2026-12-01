@@ -315,9 +315,25 @@ router.post('/register', registerLimiter, async (req, res) => {
       return res.status(201).json(response);
     }
 
+    let token;
+    try {
+      token = signAppToken({
+        aud: 'etudiant',
+        sub: user.id,
+        matricule: matriculeTrim,
+        displayName: nameTrim,
+      });
+    } catch (signErr) {
+      console.error('JWT sign etudiant (register):', signErr.message);
+      return res.status(503).json({
+        error: 'Configuration serveur incomplète (APP_JWT_SECRET). Contactez l\'administrateur.',
+      });
+    }
+
     res.status(201).json({
       message: 'Compte étudiant créé avec succès',
       user: frontendUser,
+      token,
       matricule: matriculeTrim,
       matriculePendingReview: !!adminVerify,
     });

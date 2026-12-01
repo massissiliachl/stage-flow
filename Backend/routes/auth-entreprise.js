@@ -252,9 +252,24 @@ router.post('/register', registerLimiter, async (req, res) => {
     }
 
     if (!verifyEnabled) {
+      let token;
+      try {
+        token = signAppToken({
+          aud: 'entreprise',
+          sub: user.id,
+          entrepriseId: entreprise.id,
+          displayName: entreprise.nom,
+        });
+      } catch (signErr) {
+        console.error('JWT sign entreprise (register):', signErr.message);
+        return res.status(503).json({
+          error: 'Configuration serveur incomplète (APP_JWT_SECRET). Contactez l\'administrateur.',
+        });
+      }
       return res.status(201).json({
         message: 'Compte entreprise créé avec succès',
         identifiant,
+        token,
         user: toFrontendUser({
           user_id: user.id,
           email: user.email,
