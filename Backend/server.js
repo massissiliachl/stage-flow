@@ -105,28 +105,35 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-const server = app.listen(PORT);
-
-server.on('listening', () => {
-  console.log(`StageFlow API — http://localhost:${PORT}`);
-  console.log(`Health        — http://localhost:${PORT}/api/health`);
-  console.log(`Inscription   — POST http://localhost:${PORT}/api/auth/entreprise/register`);
-  console.log(`Connexion     — POST http://localhost:${PORT}/api/auth/entreprise/login`);
-  if (!process.env.DATABASE_URL) {
+async function startStageFlowServer() {
+  if (process.env.DATABASE_URL) {
+    const { runStartupSchemaPatches } = require('./lib/schema-patches');
+    await runStartupSchemaPatches();
+  } else {
     console.warn('⚠ DATABASE_URL absent — copiez .env.example vers .env');
   }
-  const { startSupabaseWakeScheduler } = require('./lib/supabase-restore');
-  startSupabaseWakeScheduler();
-  const { runStartupSchemaPatches } = require('./lib/schema-patches');
-  runStartupSchemaPatches();
-});
 
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`Erreur : le port ${PORT} est déjà utilisé.`);
-    console.error('Fermez l\'autre terminal ou exécutez : npm run stop');
-  } else {
-    console.error('Erreur serveur :', err.message);
-  }
+  const server = app.listen(PORT, () => {
+    console.log(`StageFlow API — http://localhost:${PORT}`);
+    console.log(`Health        — http://localhost:${PORT}/api/health`);
+    console.log(`Inscription   — POST http://localhost:${PORT}/api/auth/entreprise/register`);
+    console.log(`Connexion     — POST http://localhost:${PORT}/api/auth/entreprise/login`);
+    const { startSupabaseWakeScheduler } = require('./lib/supabase-restore');
+    startSupabaseWakeScheduler();
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Erreur : le port ${PORT} est déjà utilisé.`);
+      console.error('Fermez l\'autre terminal ou exécutez : npm run stop');
+    } else {
+      console.error('Erreur serveur :', err.message);
+    }
+    process.exit(1);
+  });
+}
+
+startStageFlowServer().catch((err) => {
+  console.error('Démarrage impossible:', err.message);
   process.exit(1);
 });

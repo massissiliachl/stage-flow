@@ -3,6 +3,7 @@ const { getPool } = require('../lib/db');
 const { isStagePeriodEnded } = require('../lib/stage-dates');
 const { requireAppSessionAny, requireEtudiantSession } = require('../lib/require-app-auth');
 const { canAccessConvention, loadEtudiantIdentity } = require('../lib/resource-access');
+const { ensureStageReportsAndAttestationsTables } = require('../lib/schema-patches');
 
 const router = express.Router();
 
@@ -88,6 +89,9 @@ router.get('/:conventionId', requireAppSessionAny(['etudiant', 'entreprise', 'un
 });
 
 router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
+  try {
+    await ensureStageReportsAndAttestationsTables(getPool());
+  } catch (_) {}
   const conventionId = parseInt(req.params.conventionId, 10);
   const {
     title,
@@ -214,6 +218,15 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
     console.error('Submit rapport error:', err.message);
     if (err.code === '23505') {
       return res.status(409).json({ error: 'Rapport déjà déposé pour cette convention' });
+    }
+    if (
+      err.code === '42P01'
+      || /stage_reports.*does not exist|relation "stage_reports"/i.test(err.message || '')
+    ) {
+      return res.status(503).json({
+        error: 'Table des rapports absente — redémarrez l’API Render (mise à jour base automatique), puis réessayez dans 1 minute.',
+        code: 'SCHEMA_MIGRATION',
+      });
     }
     if (/file_data_base64|mise à jour pour joindre/i.test(err.message || '')) {
       return res.status(503).json({
