@@ -1088,7 +1088,7 @@ async function archiverConventionById(conventionId) {
     }
     const role = state.role === 'entreprise' ? 'entreprise' : 'université';
     const dest = role === 'entreprise' ? 'Archives conventions' : 'Archives GED';
-    showToast('🗄️ Convention de ' + conv.etudiant + ' archivée — consultez « ' + dest + ' »');
+    showToast('🗄️ Dossier de stage de ' + conv.etudiant + ' archivé — consultez « ' + dest + ' »');
     refreshCurrentView();
   } catch (err) {
     showToast('❌ ' + (err.message || 'Archivage impossible'));
@@ -1402,6 +1402,80 @@ async function downloadConvention(convId){
     return;
   }
   generatePdfFromElement(innerHtml, filename, filename, { conventionPdf: true });
+}
+
+
+function entrepriseDossierForConvention(convId) {
+  const cid = Number(convId);
+  const conv = conventions.find(function(x) { return Number(x.id) === cid; });
+  if (!conv) return null;
+  const report = (state.entrepriseRapports || []).find(function(r) { return Number(r.conventionId) === cid; }) || null;
+  const attestation = (state.entrepriseAttestations || []).find(function(a) { return Number(a.conventionId) === cid; }) || null;
+  return { conv: conv, report: report, attestation: attestation };
+}
+
+function canEntrepriseArchiveConvention(conv) {
+  if (!conv) return false;
+  if (!conv.signed_entreprise || !conv.signed_univ) return false;
+  const cid = Number(conv.id);
+  const hasReport = (state.entrepriseRapports || []).some(function(r) { return Number(r.conventionId) === cid; });
+  const hasAtt = (state.entrepriseAttestations || []).some(function(a) { return Number(a.conventionId) === cid; });
+  return hasReport && hasAtt;
+}
+
+function downloadEntrepriseReportByConv(convId) {
+  const dossier = entrepriseDossierForConvention(convId);
+  if (!dossier || !dossier.report) {
+    showToast('⚠️ Rapport introuvable');
+    return;
+  }
+  downloadStudentStageReportFile(dossier.report);
+}
+
+function openArchivedDossierModal(convId) {
+  const dossier = entrepriseDossierForConvention(convId);
+  if (!dossier) {
+    showToast('⚠️ Dossier introuvable');
+    return;
+  }
+  const conv = dossier.conv;
+  const ref = conv.reference || ('SF-2026-0' + (Number(conv.id) + 46));
+  const modal = document.getElementById('demandeModal');
+  const title = document.getElementById('demandeModalTitle');
+  const content = document.getElementById('demandeModalContent');
+  if (title) title.textContent = '📁 Dossier de stage — ' + (conv.etudiant || '');
+  const piece = function(icon, label, ok, onView, onDl) {
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r2);margin-bottom:8px;flex-wrap:wrap">'
+      + '<div><span style="margin-right:8px">' + icon + '</span><strong class="text-sm">' + label + '</strong>'
+      + (ok ? ' <span class="text-xs" style="color:var(--success)">✓</span>' : ' <span class="text-xs text-muted">—</span>') + '</div>'
+      + '<div style="display:flex;gap:6px">' + (onView ? '<button class="btn btn-ghost btn-sm" onclick="' + onView + '">Voir</button>' : '')
+      + (onDl ? '<button class="btn btn-cyan btn-sm" onclick="' + onDl + '">⬇ PDF</button>' : '') + '</div></div>';
+  };
+  if (content) {
+    content.innerHTML = '<p class="text-xs text-muted mb12">Réf. ' + ref + ' · Archivé le ' + formatConventionArchiveDate(conv) + '</p>'
+      + piece('📄', 'Convention de stage', true, 'openConventionById(' + conv.id + ')', 'downloadArchivedConvention(' + conv.id + ')')
+      + piece('📝', 'Rapport de fin de stage', Boolean(dossier.report), dossier.report ? ('openRapportViewById(\'' + dossier.report.id + '\')') : '', dossier.report ? 'downloadEntrepriseReportByConv(' + conv.id + ')' : '')
+      + piece('📋', 'Attestation de stage', Boolean(dossier.attestation), dossier.attestation ? ('openAttestationViewById(\'' + dossier.attestation.id + '\')') : '', dossier.attestation ? 'downloadAttestationPdfByConv(' + conv.id + ')' : '')
+      + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">'
+      + '<button class="btn btn-navy btn-sm" onclick="downloadArchivedStageDossier(' + conv.id + ')">⬇ Télécharger tout le dossier</button>'
+      + '<button class="btn btn-ghost btn-sm" onclick="closeOverlay(\'demandeModal\')">Fermer</button></div>';
+  }
+  if (modal) modal.classList.add('open');
+}
+
+async function downloadArchivedStageDossier(convId) {
+  const dossier = entrepriseDossierForConvention(convId);
+  if (!dossier) {
+    showToast('⚠️ Dossier introuvable');
+    return;
+  }
+  showToast('⏳ Téléchargement du dossier (convention, rapport, attestation)…');
+  downloadArchivedConvention(convId);
+  await new Promise(function(r) { setTimeout(r, 900); });
+  if (dossier.report) downloadEntrepriseReportByConv(convId);
+  await new Promise(function(r) { setTimeout(r, 900); });
+  if (dossier.attestation) downloadAttestationPdfByConv(convId);
+  showToast('✅ Dossier téléchargé (3 documents si disponibles)');
 }
 
 // Génère et télécharge le PDF d'une convention archivée (depuis la liste des archives)

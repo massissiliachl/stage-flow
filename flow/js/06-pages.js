@@ -497,7 +497,7 @@ ${(()=>{ const myDemandes = typeof getEntrepriseDemandes === 'function' ? getEnt
           <td style="max-width:180px">${c.theme}</td>
           <td>${c.periode}</td>
           <td>${statusPill(c.status)}</td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Voir</button>${c.signed_entreprise && c.signed_univ && (state.entrepriseRapports||[]).some(r=>Number(r.conventionId)===Number(c.id)) ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver</button>` : ''}</td>
+          <td style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Voir</button>${typeof canEntrepriseArchiveConvention === 'function' && canEntrepriseArchiveConvention(c) ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver le dossier</button>` : ''}</td>
         </tr>`).join('');
         })()}
       </tbody>
@@ -569,7 +569,7 @@ ${(() => {
     ${attestation ? '<span class="status-pill s-active" style="font-size:10px">Attestation reçue ✅</span>' : (ended ? '<span class="status-pill s-pending" style="font-size:10px">En attente attestation</span>' : '')}
     <div class="flex gap6 mt12 flex-wrap">
       <button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">📄 Convention</button>
-      ${report && sigN === 2 ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver le dossier</button>` : ''}
+      ${typeof canEntrepriseArchiveConvention === 'function' && canEntrepriseArchiveConvention(c) ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver le dossier</button>` : ''}
     </div>
   </div>`;
     }).join('');
@@ -578,47 +578,49 @@ ${(() => {
 
 'ent-archives':`
 <div class="page-header">
-  <h2>🗄️ Archives — conventions de stage</h2>
-  <p>Conventions clôturées par votre entreprise (signatures complètes, fin de stage)</p>
+  <h2>🗄️ Archives — dossiers de stage</h2>
+  <p>Chaque dossier regroupe la convention, le rapport de fin de stage et l'attestation du stagiaire</p>
 </div>
 ${(() => {
   const myArchived = (typeof getEntrepriseConventions === 'function' ? getEntrepriseConventions() : conventions.filter(function(c) {
     return typeof belongsToCurrentEntreprise === 'function' ? belongsToCurrentEntreprise(c) : c.company === (state.user.company || state.user.name);
   })).filter(function(c) { return c.status === 'archived'; });
-  const rows = myArchived.length ? myArchived.map(function(c) {
-    return `<tr>
-          <td><strong>${c.reference || ('SF-2026-0' + (c.id + 46))}</strong></td>
-          <td>${c.etudiant}</td>
-          <td class="text-xs text-muted">${c.faculte || '—'} · ${c.departement || '—'}</td>
-          <td style="max-width:200px">${c.theme || '—'}</td>
-          <td>${c.periode || '—'}</td>
-          <td>${statusPill(c.status)}</td>
-          <td class="text-xs text-muted">${(state.entrepriseRapports||[]).some(r=>Number(r.conventionId)===Number(c.id)) ? 'Rapport ✓' : '—'}</td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Consulter</button>
-            <button class="btn btn-ghost btn-sm" onclick="downloadArchivedConvention(${c.id})">⬇ PDF</button>
-          </td>
-        </tr>`;
-  }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">Aucune convention archivée pour le moment</td></tr>';
+  const cards = myArchived.length ? myArchived.map(function(c) {
+    const ref = c.reference || ('SF-2026-0' + (c.id + 46));
+    const hasR = (state.entrepriseRapports || []).some(function(r) { return Number(r.conventionId) === Number(c.id); });
+    const hasA = (state.entrepriseAttestations || []).some(function(a) { return Number(a.conventionId) === Number(c.id); });
+  const slug = (c.etudiant || 'stagiaire').replace(/\s+/g, ' ');
+    return `<div class="card" style="margin-bottom:12px">
+      <div class="flex justify-between items-start gap12 flex-wrap mb10">
+        <div>
+          <div style="font-size:22px;margin-bottom:4px">📁</div>
+          <div class="font-syne" style="font-size:15px;font-weight:700">${slug}</div>
+          <div class="text-xs text-muted mt4">Réf. ${ref} · Archivé le ${formatConventionArchiveDate(c)}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-navy btn-sm" onclick="openArchivedDossierModal(${c.id})">Ouvrir le dossier</button>
+          <button class="btn btn-ghost btn-sm" onclick="downloadArchivedStageDossier(${c.id})">⬇ Tout télécharger</button>
+        </div>
+      </div>
+      <div class="text-xs text-muted mb8">${c.theme || '—'} · ${c.periode || '—'}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <span class="status-pill s-signed" style="font-size:10px">📄 Convention</span>
+        <span class="status-pill ${hasR ? 's-active' : 's-pending'}" style="font-size:10px">📝 Rapport${hasR ? ' ✓' : ''}</span>
+        <span class="status-pill ${hasA ? 's-active' : 's-pending'}" style="font-size:10px">📋 Attestation${hasA ? ' ✓' : ''}</span>
+      </div>
+    </div>`;
+  }).join('') : '<div class="card"><div class="empty-state" style="padding:28px"><div class="ico">📁</div><p class="text-sm text-muted">Aucun dossier archivé — après rapport et attestation, utilisez « Archiver le dossier » sur la fiche stagiaire</p></div></div>';
   return `
 <div class="grid-4 mb16">
-  <div class="stat-card"><div class="num" style="color:var(--cyan2)">${myArchived.length}</div><div class="lbl">Conventions archivées</div></div>
+  <div class="stat-card"><div class="num" style="color:var(--cyan2)">${myArchived.length}</div><div class="lbl">Dossiers archivés</div></div>
 </div>
 <div class="card mb16">
   <div style="display:flex;align-items:center;gap:12px;background:var(--bg2);border-radius:var(--r2);padding:14px">
     <span style="font-size:20px">🔒</span>
-    <div><div class="text-sm" style="font-weight:500">Conservation sécurisée</div><div class="text-xs text-muted">Documents horodatés</div></div>
+    <div><div class="text-sm" style="font-weight:500">Dossier numérique</div><div class="text-xs text-muted">Convention signée + rapport + attestation</div></div>
   </div>
 </div>
-<div class="card">
-  <div class="card-title">📄 Conventions archivées</div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Référence</th><th>Étudiant(e)</th><th>Faculté / Département</th><th>Thème</th><th>Période</th><th>Statut</th><th>Rapport</th><th>Actions</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  </div>
-</div>`;
+${cards}`;
 })()}`,
 
 'ent-profil':`

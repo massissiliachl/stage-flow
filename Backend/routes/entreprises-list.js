@@ -678,6 +678,14 @@ async function conventionHasStageReport(pool, conventionId) {
   return r.rows.length > 0;
 }
 
+async function conventionHasStageAttestation(pool, conventionId) {
+  const r = await pool.query(
+    'SELECT id FROM stage_attestations WHERE convention_id = $1 LIMIT 1',
+    [conventionId]
+  );
+  return r.rows.length > 0;
+}
+
 /**
  * PATCH /api/conventions/:conventionId/archive
  * Archivage GED — université (doyenne) ou entreprise d'accueil
@@ -717,6 +725,12 @@ conventionsRouter.patch('/:conventionId/archive', requireAppSessionAny(['univers
       if (!entReport) {
         return res.status(409).json({
           error: 'Le rapport de stage doit être déposé avant l\'archivage entreprise',
+        });
+      }
+      const entAttestation = await conventionHasStageAttestation(pool, convId);
+      if (!entAttestation) {
+        return res.status(409).json({
+          error: 'L\'attestation de stage doit être déposée avant l\'archivage du dossier',
         });
       }
     } else if (role === 'universite') {

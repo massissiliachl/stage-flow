@@ -386,14 +386,18 @@ function belongsToCurrentEntreprise(item) {
   const u = state.user;
   if (!u || !item) return false;
   const entId = u.entrepriseId ? Number(u.entrepriseId) : null;
-  if (entId && item.entrepriseId) return Number(item.entrepriseId) === entId;
-  const company = u.company || u.name || '';
-  return (item.company || item.entreprise_nom || '') === company;
+  if (entId) {
+    return item.entrepriseId != null && Number(item.entrepriseId) === entId;
+  }
+  const company = (u.company || u.name || '').trim();
+  if (!company) return false;
+  return (item.company || item.entreprise_nom || '').trim() === company;
 }
 
 function getEntrepriseDemandes() {
-  const entId = state.user?.entrepriseId ? Number(state.user.entrepriseId) : null;
-  if (entId) {
+  const entId = state.user && state.user.entrepriseId ? Number(state.user.entrepriseId) : null;
+  if (state.role === 'entreprise') {
+    if (!entId) return [];
     return demandes.filter(function(d) {
       return d.fromDb && Number(d.entrepriseId) === entId;
     });
@@ -855,7 +859,7 @@ function buildEntrepriseDashboardNotifs() {
     notifs.push({
       icon: '🗄️',
       color: '#E0E7FF',
-      text: 'Rapport reçu — vous pouvez archiver le dossier de ' + (r.studentName || conv.etudiant),
+      text: 'Rapport reçu pour ' + (r.studentName || conv.etudiant) + ' — attestation requise avant archivage du dossier',
       time: 'Archives conventions',
       read: false,
     });
