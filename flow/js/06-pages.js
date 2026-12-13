@@ -489,7 +489,7 @@ ${(()=>{ const myDemandes = typeof getEntrepriseDemandes === 'function' ? getEnt
       <thead><tr><th>Référence</th><th>Étudiant(e)</th><th>Encadrant</th><th>Thème</th><th>Période</th><th>Statut</th><th>Actions</th></tr></thead>
       <tbody>
         ${(()=>{ const myConvs = (typeof getEntrepriseConventions === 'function' ? getEntrepriseConventions() : conventions.filter(function(c) { return typeof belongsToCurrentEntreprise === 'function' ? belongsToCurrentEntreprise(c) : c.company === (state.user.company || state.user.name); })).filter(function(c) { return c.status !== 'archived'; });
-          if(!myConvs.length) return '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:20px">Aucune convention en cours — consultez les archives si le stage est terminé</td></tr>';
+          if(!myConvs.length) return '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:20px">Aucune convention en cours — consultez les archives si le stage est terminé</td></tr>';
           return myConvs.map(c=>`<tr>
           <td><strong>${c.reference||('SF-2026-0'+(c.id+46))}</strong></td>
           <td>${c.etudiant}</td>
@@ -497,7 +497,7 @@ ${(()=>{ const myDemandes = typeof getEntrepriseDemandes === 'function' ? getEnt
           <td style="max-width:180px">${c.theme}</td>
           <td>${c.periode}</td>
           <td>${statusPill(c.status)}</td>
-          <td><button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Voir</button></td>
+          <td style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Voir</button>${c.signed_entreprise && c.signed_univ && (state.entrepriseRapports||[]).some(r=>Number(r.conventionId)===Number(c.id)) ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver</button>` : ''}</td>
         </tr>`).join('');
         })()}
       </tbody>
@@ -567,6 +567,10 @@ ${(() => {
     <div class="progress-wrap mb10"><div class="progress-bar" style="width:${Math.round(sigN/2*100)}%"></div></div>
     ${report ? '<span class="status-pill s-active" style="font-size:10px;margin-right:6px">Rapport reçu ✅</span>' : (ended ? '<span class="status-pill s-pending" style="font-size:10px;margin-right:6px">En attente rapport</span>' : '<span class="text-xs text-muted">Stage en cours</span>')}
     ${attestation ? '<span class="status-pill s-active" style="font-size:10px">Attestation reçue ✅</span>' : (ended ? '<span class="status-pill s-pending" style="font-size:10px">En attente attestation</span>' : '')}
+    <div class="flex gap6 mt12 flex-wrap">
+      <button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">📄 Convention</button>
+      ${report && sigN === 2 ? `<button class="btn btn-navy btn-sm" onclick="archiverConventionById(${c.id})">🗄️ Archiver le dossier</button>` : ''}
+    </div>
   </div>`;
     }).join('');
   })()}
@@ -575,6 +579,7 @@ ${(() => {
 'ent-archives':`
 <div class="page-header">
   <h2>🗄️ Archives — conventions de stage</h2>
+  <p>Conventions clôturées par votre entreprise (signatures complètes, fin de stage)</p>
 </div>
 ${(() => {
   const myArchived = (typeof getEntrepriseConventions === 'function' ? getEntrepriseConventions() : conventions.filter(function(c) {
@@ -588,6 +593,7 @@ ${(() => {
           <td style="max-width:200px">${c.theme || '—'}</td>
           <td>${c.periode || '—'}</td>
           <td>${statusPill(c.status)}</td>
+          <td class="text-xs text-muted">${(state.entrepriseRapports||[]).some(r=>Number(r.conventionId)===Number(c.id)) ? 'Rapport ✓' : '—'}</td>
           <td style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" onclick="openConventionById(${c.id})">Consulter</button>
             <button class="btn btn-ghost btn-sm" onclick="downloadArchivedConvention(${c.id})">⬇ PDF</button>
@@ -608,7 +614,7 @@ ${(() => {
   <div class="card-title">📄 Conventions archivées</div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Référence</th><th>Étudiant(e)</th><th>Faculté / Département</th><th>Thème</th><th>Période</th><th>Statut</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Référence</th><th>Étudiant(e)</th><th>Faculté / Département</th><th>Thème</th><th>Période</th><th>Statut</th><th>Rapport</th><th>Actions</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
   </div>
@@ -787,13 +793,14 @@ ${(()=>{ const recent = (sharedData.universityNotifications||[]).filter(n=> n.co
 <div class="page-header">
   <h2>📄 Conventions — Validation & Archivage</h2>
   <p>${state.user.type==='universite'?'Toutes facultés et départements':state.user.type==='faculte'?state.user.faculte+' — tous départements':state.user.departement}</p>
+  <p class="text-sm text-muted">Archivage GED : conventions signées dont le rapport de stage est déposé.</p>
 </div>
 <div class="card">
   <div class="table-wrap">
     <table>
       <thead><tr><th>Référence</th><th>Étudiante</th>${state.user.type!=='departement'?'<th>Département</th>':''}<th>Entreprise</th><th>Thème</th><th>Signatures</th><th>Statut</th><th>Actions</th></tr></thead>
       <tbody>
-        ${filterByScope(conventions,state.user).map(c=>`<tr>
+        ${filterByScope(conventions,state.user).filter(c=>c.status!=='archived').map(c=>`<tr>
           <td><strong>${c.reference || ('SF-2026-0' + (c.id + 46))}</strong></td>
           <td>${c.etudiant}</td>
           ${state.user.type!=='departement'?`<td class="text-xs">${c.departement || '—'}</td>`:''}

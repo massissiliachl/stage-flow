@@ -203,11 +203,6 @@ router.post('/:conventionId', requireEtudiantSession, async (req, res) => {
       );
     }
 
-    await client.query(
-      `UPDATE conventions SET status = 'archived', updated_at = NOW() WHERE id = $1`,
-      [conventionId]
-    );
-
     await client.query('COMMIT');
 
     res.status(201).json({

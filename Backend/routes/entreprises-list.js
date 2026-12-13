@@ -670,11 +670,19 @@ conventionsRouter.patch('/:conventionId/sign', async (req, res) => {
   }
 });
 
+async function conventionHasStageReport(pool, conventionId) {
+  const r = await pool.query(
+    'SELECT id FROM stage_reports WHERE convention_id = $1 LIMIT 1',
+    [conventionId]
+  );
+  return r.rows.length > 0;
+}
+
 /**
  * PATCH /api/conventions/:conventionId/archive
- * Archivage GED par l'université (doyenne / faculté)
+ * Archivage GED — université (doyenne) ou entreprise d'accueil
  */
-conventionsRouter.patch('/:conventionId/archive', requireUniversiteSession, async (req, res) => {
+conventionsRouter.patch('/:conventionId/archive', requireAppSessionAny(['universite', 'entreprise']), async (req, res) => {
   const convId = parseInt(req.params.conventionId, 10);
   if (!convId || Number.isNaN(convId)) {
     return res.status(400).json({ error: 'Identifiant convention invalide' });
@@ -696,6 +704,33 @@ conventionsRouter.patch('/:conventionId/archive', requireUniversiteSession, asyn
         message: 'Convention déjà archivée',
         convention: mapConventionRow(row),
       });
+    }
+
+    const role = req.appSession?.aud;
+    if (role === 'entreprise') {
+      if (!row.signed_entreprise || !row.signed_universite) {
+        return res.status(409).json({
+          error: 'La convention doit être signée (entreprise + université) avant archivage',
+        });
+      }
+      const entReport = await conventionHasStageReport(pool, convId);
+      if (!entReport) {
+        return res.status(409).json({
+          error: 'Le rapport de stage doit être déposé avant l\'archivage entreprise',
+        });
+      }
+    } else if (role === 'universite') {
+      if (!row.signed_entreprise || !row.signed_universite) {
+        return res.status(409).json({
+          error: 'Signatures incomplètes — archivage impossible',
+        });
+      }
+      const hasReport = await conventionHasStageReport(pool, convId);
+      if (!hasReport) {
+        return res.status(409).json({
+          error: 'Le rapport de stage doit être déposé avant l\'archivage université',
+        });
+      }
     }
 
     let upd;

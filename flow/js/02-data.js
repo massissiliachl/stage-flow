@@ -705,6 +705,16 @@ function getStudentDemandes(u) {
   return mine;
 }
 
+function resolveStudentStageReport(conv) {
+  if (!conv || conv.id == null) return null;
+  const id = Number(conv.id);
+  if (state.stageReports && state.stageReports[id]) return state.stageReports[id];
+  if (state.stageReports && state.stageReports[conv.id]) return state.stageReports[conv.id];
+  return Object.values(state.stageReports || {}).find(function(r) {
+    return Number(r.conventionId) === id;
+  }) || null;
+}
+
 function getStudentProgressInfo(u) {
   const myDem = getStudentDemandes(u);
   const conv = resolveStudentConv(u);
@@ -712,11 +722,12 @@ function getStudentProgressInfo(u) {
   const pendingN = myDem.filter(function(d) { return d.status === 'pending'; }).length;
   const rejectedN = myDem.filter(function(d) { return d.status === 'rejected'; }).length;
   const sigCount = conv ? [conv.signed_entreprise, conv.signed_univ].filter(Boolean).length : 0;
-  const report = conv && conv.id ? state.stageReports[conv.id] : null;
+  const report = resolveStudentStageReport(conv);
   const attestation = conv && conv.id ? state.stageAttestations[conv.id] : null;
+  const dossierCloture = Boolean(conv && conv.status === 'archived');
 
   let pct = 0;
-  if (conv && conv.status === 'archived') pct = 100;
+  if (dossierCloture) pct = attestation ? 100 : 95;
   else if (attestation) pct = 90;
   else if (report) pct = 80;
   else if (sigCount === 2) pct = 65;
@@ -726,10 +737,10 @@ function getStudentProgressInfo(u) {
   else if (myDem.length) pct = 10;
 
   let dossierTrend = 'Aucune candidature';
-  if (conv && conv.status === 'archived') dossierTrend = 'Dossier archivé par l\'université';
+  if (dossierCloture) dossierTrend = attestation ? 'Dossier archivé (entreprise / université)' : 'Convention archivée — attestation à compléter';
   else if (attestation) dossierTrend = 'Attestation envoyée';
   else if (report) dossierTrend = 'Rapport déposé — attestation à compléter';
-  else if (sigCount === 2) dossierTrend = 'Convention signée — stage en cours';
+  else if (sigCount === 2) dossierTrend = 'Rapport de stage disponible — Suivi du dossier';
   else if (sigCount > 0) dossierTrend = 'Convention partiellement signée';
   else if (conv) dossierTrend = 'Convention créée — signatures en attente';
   else if (accepted) dossierTrend = 'Convention créée à l\'acceptation par ' + accepted.company;
@@ -782,8 +793,12 @@ function buildStudentTimelineHTML(u) {
       html += '<div class="tl-item"><div class="tl-dot done"></div><div class="tl-date">' + fmt(info.conv.dateDebut || info.accepted.date) + '</div><div class="tl-title">Convention de stage</div><div class="tl-desc">' + ref + ' — ' + info.conv.company + '</div></div>';
       html += '<div class="tl-item"><div class="tl-dot ' + (info.sigCount === 2 ? 'done' : 'active') + '"></div><div class="tl-date">' + (info.sigCount === 2 ? 'Terminé' : 'En cours') + '</div><div class="tl-title">Signatures entreprise & doyenne</div><div class="tl-desc">' + info.sigCount + '/2 signatures' + (info.conv.signed_entreprise ? ' · Entreprise ✓' : ' · Entreprise en attente') + (info.conv.signed_univ ? ' · Doyenne ✓' : (info.conv.signed_entreprise ? ' · Doyenne en attente' : '')) + '</div></div>';
       if (info.sigCount === 2) {
-        html += '<div class="tl-item"><div class="tl-dot ' + (info.report ? 'done' : 'active') + '"></div><div class="tl-date">' + (info.report ? 'Déposé' : 'À venir') + '</div><div class="tl-title">Rapport de stage final</div><div class="tl-desc">' + (info.report ? 'Transmis à ' + (info.report.entrepriseNom || info.conv.company) : 'À déposer en fin de période') + '</div></div>';
-        html += '<div class="tl-item"><div class="tl-dot ' + (info.attestation ? 'done' : (info.report ? 'active' : 'pending')) + '"></div><div class="tl-date">' + (info.attestation ? 'Envoyée' : 'À venir') + '</div><div class="tl-title">Attestation de stage</div><div class="tl-desc">' + (info.attestation ? 'Envoyée à ' + (info.attestation.entrepriseNom || info.conv.company) : 'Modèle pré-rempli après le rapport') + '</div></div>';
+        const reportDone = Boolean(info.report);
+        const reportDate = reportDone && info.report.submittedAt
+          ? fmt(info.report.submittedAt)
+          : (reportDone ? 'Terminé' : 'Disponible');
+        html += '<div class="tl-item"><div class="tl-dot ' + (reportDone ? 'done' : 'active') + '"></div><div class="tl-date">' + reportDate + '</div><div class="tl-title">Rapport de stage final</div><div class="tl-desc">' + (reportDone ? 'Transmis à ' + (info.report.entrepriseNom || info.conv.company) : 'Dépôt ouvert — <a href="#" onclick="navigateTo(\'dossier\');return false;" style="color:var(--cyan2);font-weight:600">Suivi du dossier</a>') + '</div></div>';
+        html += '<div class="tl-item"><div class="tl-dot ' + (info.attestation ? 'done' : (info.report ? 'active' : 'pending')) + '"></div><div class="tl-date">' + (info.attestation ? 'Envoyée' : (info.report ? 'Disponible' : 'À venir')) + '</div><div class="tl-title">Attestation de stage</div><div class="tl-desc">' + (info.attestation ? 'Envoyée à ' + (info.attestation.entrepriseNom || info.conv.company) : (info.report ? 'Modèle pré-rempli — <a href="#" onclick="navigateTo(\'dossier\');return false;" style="color:var(--cyan2);font-weight:600">Suivi du dossier</a>' : 'Après le dépôt du rapport')) + '</div></div>';
       }
       if (info.conv.status === 'archived') {
         html += '<div class="tl-item"><div class="tl-dot done"></div><div class="tl-date">Terminé</div><div class="tl-title">Archivage université</div><div class="tl-desc">Dossier archivé par la doyenne</div></div>';
@@ -824,16 +839,28 @@ function buildStudentDashboardNotifs(u) {
 }
 
 function buildEntrepriseDashboardNotifs() {
-  const pending = getEntrepriseDemandes().filter(function(d) { return d.status === 'pending'; });
-  return pending.slice(0, 4).map(function(d) {
-    return {
+  const notifs = [];
+  getEntrepriseDemandes().filter(function(d) { return d.status === 'pending'; }).forEach(function(d) {
+    notifs.push({
       icon: '📩',
       color: '#DBEAFE',
       text: 'Candidature de ' + (d.studentLabel || d.studentName || '—') + ' — ' + (d.theme || 'stage'),
       time: typeof formatDashDate === 'function' ? formatDashDate(d.date) : (d.date || 'Récent'),
       read: false,
-    };
+    });
   });
+  (state.entrepriseRapports || []).forEach(function(r) {
+    const conv = conventions.find(function(c) { return Number(c.id) === Number(r.conventionId); });
+    if (!conv || conv.status === 'archived') return;
+    notifs.push({
+      icon: '🗄️',
+      color: '#E0E7FF',
+      text: 'Rapport reçu — vous pouvez archiver le dossier de ' + (r.studentName || conv.etudiant),
+      time: 'Archives conventions',
+      read: false,
+    });
+  });
+  return notifs.slice(0, 4);
 }
 
 function notifyNewEntrepriseDemandes(newDemandes) {
@@ -1131,3 +1158,4 @@ async function renderLandingStats(){
   setNum('stat-num-delay', fmt(doneConv));
   setNum('stat-num-paper', '0');
 }
+

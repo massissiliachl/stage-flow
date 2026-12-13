@@ -1080,7 +1080,15 @@ async function archiverConventionById(conventionId) {
     if (typeof persistConventionArchive === 'function') {
       await persistConventionArchive(conv.id);
     }
-    showToast('🗄️ Convention de ' + conv.etudiant + ' archivée — visible dans les archives');
+    if (state.role === 'entreprise' && state.user && typeof syncEntrepriseDataFromDb === 'function') {
+      await syncEntrepriseDataFromDb(state.user);
+    }
+    if (state.role === 'universite' && typeof syncUniversiteFromDb === 'function') {
+      await syncUniversiteFromDb();
+    }
+    const role = state.role === 'entreprise' ? 'entreprise' : 'université';
+    const dest = role === 'entreprise' ? 'Archives conventions' : 'Archives GED';
+    showToast('🗄️ Convention de ' + conv.etudiant + ' archivée — consultez « ' + dest + ' »');
     refreshCurrentView();
   } catch (err) {
     showToast('❌ ' + (err.message || 'Archivage impossible'));
@@ -1568,6 +1576,7 @@ function isStagePeriodEnded(conv) {
 }
 
 function getStudentStageReport(conv) {
+  if (typeof resolveStudentStageReport === "function") return resolveStudentStageReport(conv);
   if (!conv || !conv.id) return null;
   return state.stageReports && state.stageReports[conv.id] ? state.stageReports[conv.id] : null;
 }
@@ -1753,13 +1762,18 @@ async function postStageReport(convId, payload, opts) {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    state.stageReports[convId] = data.report;
+    const cid = Number(convId);
+    state.stageReports[cid] = data.report;
+    if (data.report && data.report.conventionId != null) {
+      state.stageReports[Number(data.report.conventionId)] = data.report;
+    }
     const conv = conventions.find(c => c.id === convId);
-    if (conv) conv.status = 'archived';
     if (options.closeModal !== false) closeOverlay('demandeModal');
     state.pendingRapportConvId = null;
     if (typeof clearStageReportDraft === 'function') clearStageReportDraft();
     showToast('✅ Rapport envoyé à ' + (data.report.entrepriseNom || conv?.company || 'l\'entreprise'));
+    if (typeof buildNotifList === 'function') buildNotifList();
+    if (typeof buildSidebar === 'function') buildSidebar();
     refreshCurrentView();
   } catch (err) {
     showToast('❌ ' + (err.message || 'Envoi impossible'));
